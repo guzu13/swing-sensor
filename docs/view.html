@@ -4,24 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>스윙 센서 - 화면</title>
+<link rel="stylesheet" href="ui.css">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0f1a14; color: #e8f0ea; font-family: system-ui, sans-serif; }
-  header { display: flex; gap: 22px; align-items: center; padding: 10px 16px; background: #15261d; font-size: 16px; flex-wrap: wrap; }
-  header b { font-size: 22px; font-variant-numeric: tabular-nums; }
-  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c44; margin-right: 6px; vertical-align: middle; }
-  .dot.ok { background: #3c3; }
-  .dot.wait { background: #d9a23a; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #06100b; }
+  header { display: flex; gap: 22px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 16px; flex-wrap: wrap; }
+  header b { font: 800 24px var(--f-num); color: var(--gold); }
   main { flex: 1; display: flex; min-height: 0; }
   #charts { flex: 1; display: flex; flex-direction: column; padding: 8px; gap: 8px; min-width: 0; }
-  .chart { flex: 1; position: relative; background: #13201a; border-radius: 10px; min-height: 0; }
+  .chart { flex: 1; position: relative; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 10px; min-height: 0; }
   .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .chart .ttl { position: absolute; left: 12px; top: 8px; font-size: 14px; opacity: .8; z-index: 1; }
-  aside { width: 230px; padding: 12px; background: #15261d; overflow-y: auto; }
+  aside { width: 230px; padding: 12px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
   aside h3 { margin: 4px 0 10px; font-size: 16px; }
-  .sw { padding: 8px 10px; border-radius: 8px; background: #1d3328; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
-  .sw.new { background: #2e7d4f; }
-  button { padding: 6px 12px; border: 0; border-radius: 8px; background: #2a4436; color: #fff; font-size: 14px; }
+  .sw { padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.06); font-family: var(--f-num); font-size: 16px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .sw.new { background: linear-gradient(90deg, rgba(47,210,122,.5), rgba(47,210,122,.15)); }
+  button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.1); color: #fff; font: 700 14px var(--f-body); }
   .lg { margin-left: auto; font-size: 13px; }
   .lg span { margin-left: 10px; }
   @media (max-width: 700px) { aside { display: none; } }

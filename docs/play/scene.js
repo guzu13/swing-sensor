@@ -1,7 +1,7 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng } from './course.js';
+import { surfAt, bounds, lineInfo, rng, heightAt, gradAt } from './course.js';
 
 const COL = {
   tee: [104, 160, 70], fairway: [98, 158, 60], fairway2: [86, 144, 52], rough: [66, 112, 40], rough2: [60, 104, 36],
@@ -107,13 +107,13 @@ export function createView(canvas, record) {
 
   // ── 먼 산 (높낮이 있는 고리) ──
   {
-    const geo = new THREE.RingGeometry(800, 2600, 160, 14);
+    const geo = new THREE.RingGeometry(760, 2600, 160, 14);
     const pos = geo.attributes.position, cols = [];
     const nz = valueNoise(21), c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), r = Math.hypot(x, y), a = Math.atan2(y, x);
       let hgt = 0; for (let o = 0, f = 1, am = 1; o < 5; o++, f *= 2.1, am *= 0.5) hgt += am * nz(a * 6 * f + 50, r / 300 * f);
-      hgt = Math.max(0, hgt - 0.42) * 260 * Math.min(1, (r - 800) / 700);
+      hgt = 4 + Math.max(0, hgt - 0.42) * 260 * Math.min(1, (r - 760) / 700);
       pos.setZ(i, hgt);
       c.setHSL(0.29 + nz(a * 30, r / 60) * 0.05, 0.38, 0.17 + Math.min(0.15, hgt / 2400) + nz(a * 80, r / 20) * 0.05);
       cols.push(c.r, c.g, c.b);
@@ -129,7 +129,7 @@ export function createView(canvas, record) {
   const farMat = new THREE.MeshStandardMaterial({ color: 0x4f7a30, roughness: 1 });
   addDetail(farMat, 0.9);
   const far = new THREE.Mesh(new THREE.CircleGeometry(820, 64), farMat);
-  far.rotation.x = -Math.PI / 2; far.position.y = -0.06; far.receiveShadow = true; scene.add(far);
+  far.rotation.x = -Math.PI / 2; far.position.y = -2.5; far.receiveShadow = true; scene.add(far);
 
   function addDetail(mat, strength) {
     mat.onBeforeCompile = (sh) => {
@@ -148,6 +148,29 @@ export function createView(canvas, record) {
   }
 
   const hole = new THREE.Group(); scene.add(hole);
+
+  // 높낮이 있는 땅 격자 (uv 는 코스 그림 범위 기준)
+  function terrainGeo(h, x0, x1, z0, z1, step, ub, drop = 0) {
+    const nx = Math.ceil((x1 - x0) / step), nz = Math.ceil((z1 - z0) / step);
+    const pos = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2);
+    let k = 0, q = 0;
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz;
+      pos[k++] = x; pos[k++] = heightAt(h, x, z) - drop; pos[k++] = z;
+      uv[q++] = ub ? (x - ub.x0) / (ub.x1 - ub.x0) : 0; uv[q++] = ub ? (z - ub.z0) / (ub.z1 - ub.z0) : 0;
+    }
+    const idx = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  const hy = (x, z) => (H ? heightAt(H, x, z) : 0);
 
   // ── Blender 나무 불러오기 ──
   const treeParts = {};   // 이름 → [{geometry, material}]
@@ -187,7 +210,8 @@ export function createView(canvas, record) {
   const oldTrails = new THREE.Group(); scene.add(oldTrails);
 
   // ── 겨냥선 · 목표 고리 ──
-  const aimGeo = new THREE.BufferGeometry(); aimGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const AIM_N = 60;
+  const aimGeo = new THREE.BufferGeometry(); aimGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(AIM_N * 3), 3));
   const aim = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 0.8, transparent: true, opacity: 0.85 }));
   scene.add(aim);
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }));
@@ -227,6 +251,7 @@ export function createView(canvas, record) {
     const c0 = document.createElement('canvas'); c0.width = W; c0.height = Hh;
     const g0 = c0.getContext('2d'), img = g0.createImageData(W, Hh), d = img.data;
     const nr = rng(h.no * 99), blot = valueNoise(h.no * 7);
+    let shadeK = 1;
     for (let j = 0; j < Hh; j++) {
       const z = b.z1 - (j + 0.5) * PX;
       for (let i = 0; i < W; i++) {
@@ -237,10 +262,13 @@ export function createView(canvas, record) {
         else if (s === 'green') col = Math.floor((x - h.green[0] + (z - h.green[1]) * 0.5) / 3.2) % 2 ? COL.green : COL.green2;
         else if (s === 'rough') col = COL.rough;
         else col = COL[s];
-        let k = 1 + (blot(x / 9, z / 9) - 0.5) * (s === 'rough' ? 0.28 : 0.12) + (nr() - 0.5) * 0.05;
+        let k = 1 + (blot(x / 9, z / 9) - 0.5) * (s === 'rough' || s === 'ob' ? 0.42 : 0.12) + (s === 'rough' || s === 'ob' ? (blot(x / 2.2 + 30, z / 2.2) - 0.5) * 0.25 : 0) + (nr() - 0.5) * 0.05;
+        // 경사 음영 (높이 차가 눈에 보이게)
+        if (i % 2 === 0 && j % 2 === 0) { const [ggx, ggz] = gradAt(h, x, z); shadeK = 1 + (ggx * -0.45 + ggz * -0.6) * 0.9; }
+        k *= shadeK;
         if (s === 'bunker') {   // 벙커 가장자리 그늘
           let m = -9; for (const [bx, bz, r] of h.bunkers) m = Math.max(m, r - Math.hypot(x - bx, z - bz));
-          k *= 0.82 + 0.18 * Math.min(1, m / 1.2);
+          k *= (0.80 + 0.2 * Math.min(1, m / 1.4)) * (0.96 + 0.05 * Math.sin((x * 0.6 + z * 0.8) * 5.5 + blot(x / 3, z / 3) * 3));
         }
         if (s === 'water') {
           let m = -9; for (const [wx, wz, r] of h.water) m = Math.max(m, r - Math.hypot(x - wx, z - wz));
@@ -258,16 +286,17 @@ export function createView(canvas, record) {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const gMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
     addDetail(gMat, 1);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(b.x1 - b.x0, b.z1 - b.z0), gMat);
-    ground.rotation.x = -Math.PI / 2; ground.rotation.z = Math.PI; ground.scale.x = -1;
-    ground.position.set((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
+    const ground = new THREE.Mesh(terrainGeo(h, b.x0, b.x1, b.z0, b.z1, LOW ? 2.5 : 1.25, b), gMat);
     ground.receiveShadow = true;
     hole.add(ground);
+    // 코스 바깥 땅 (거칠게, 살짝 아래로 → 코스 바닥과 겹쳐도 안 보임)
+    const outer = new THREE.Mesh(terrainGeo(h, b.x0 - 700, b.x1 + 700, b.z0 - 600, b.z1 + 700, 14, null, 0.25), farMat);
+    outer.receiveShadow = true; hole.add(outer);
 
     // 물: 하늘을 비추는 수면
     for (const [wx, wz, r] of h.water) {
-      const w = new THREE.Mesh(new THREE.CircleGeometry(r - 0.2, 64), new THREE.MeshStandardMaterial({ color: 0x1d4a66, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }));
-      w.rotation.x = -Math.PI / 2; w.position.set(wx, 0.02, wz); hole.add(w);
+      const w = new THREE.Mesh(new THREE.CircleGeometry(r + 2.5, 64), new THREE.MeshStandardMaterial({ color: 0x1d4a66, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }));
+      w.rotation.x = -Math.PI / 2; w.position.set(wx, -0.45, wz); hole.add(w);
     }
 
     // 나무: OB 선 바깥 숲 띠 + 먼 숲
@@ -301,7 +330,7 @@ export function createView(canvas, record) {
         im.userData.shared = true;
         list.forEach(([x, z, s, a], i) => {
           q.setFromAxisAngle(up, a);
-          mtx.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s * (0.9 + (a % 1) * 0.25), s));
+          mtx.compose(new THREE.Vector3(x, heightAt(h, x, z) - 0.1, z), q, new THREE.Vector3(s, s * (0.9 + (a % 1) * 0.25), s));
           im.setMatrixAt(i, mtx);
           const v = 0.82 + ((x * 7.13 + z * 3.7) % 1 + 1) % 1 * 0.3;
           im.setColorAt(i, col.setRGB(v, v * (0.97 + (a % 0.1)), v * 0.92));
@@ -322,13 +351,13 @@ export function createView(canvas, record) {
       }
     }
     const stM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 1.1, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), pts.length);
-    pts.forEach(([x, z], i) => { mtx.makeTranslation(x, 0.55, z); stM.setMatrixAt(i, mtx); });
+    pts.forEach(([x, z], i) => { mtx.makeTranslation(x, heightAt(h, x, z) + 0.5, z); stM.setMatrixAt(i, mtx); });
     stM.castShadow = true; hole.add(stM);
 
     // 티 마커
     for (const sx of [-2.6, 2.6]) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 10), new THREE.MeshStandardMaterial({ color: 0x2a5bd7, roughness: 0.3 }));
-      m.position.set(h.tee[0] + sx, 0.1, h.tee[1] + 1.2); m.castShadow = true; hole.add(m);
+      m.position.set(h.tee[0] + sx, heightAt(h, h.tee[0] + sx, h.tee[1] + 1.2) + 0.1, h.tee[1] + 1.2); m.castShadow = true; hole.add(m);
     }
 
     // 깃발 + 컵
@@ -340,11 +369,12 @@ export function createView(canvas, record) {
     cloth.position.set(0.018, 2.06, 0); cloth.castShadow = true; flag.add(cloth);
     flag.userData.cloth = cloth; flag.userData.base = clothGeo.attributes.position.array.slice();
     const cup = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24), new THREE.MeshBasicMaterial({ color: 0x111111 }));
-    cup.rotation.x = -Math.PI / 2; cup.position.y = 0.012; flag.add(cup);
+    cup.rotation.x = -Math.PI / 2; cup.position.y = 0.02; flag.add(cup);
     const liner = new THREE.Mesh(new THREE.RingGeometry(0.054, 0.062, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    liner.rotation.x = -Math.PI / 2; liner.position.y = 0.013; flag.add(liner);
-    flag.position.set(h.pin[0], 0, h.pin[1]);
+    liner.rotation.x = -Math.PI / 2; liner.position.y = 0.021; flag.add(liner);
+    flag.position.set(h.pin[0], heightAt(h, h.pin[0], h.pin[1]), h.pin[1]);
     hole.add(flag);
+    buildSlope(h);
     return mapCanvas;
   }
 
@@ -366,7 +396,7 @@ export function createView(canvas, record) {
       if (Math.hypot(x - center[0], z - center[2]) < 0.25) continue;
       e.set((r() - 0.5) * 0.5, r() * Math.PI, (r() - 0.5) * 0.5);
       q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(1 + r() * 0.6, hgt, 1));
+      m.compose(new THREE.Vector3(x, heightAt(H, x, z) - 0.01, z), q, new THREE.Vector3(1 + r() * 0.6, hgt, 1));
       grass.setMatrixAt(n, m);
       const v = s === 'rough' || s === 'ob' ? 0.55 + r() * 0.2 : 0.7 + r() * 0.15;
       grass.setColorAt(n, col.setRGB(v * 0.62, v * 0.95, v * 0.42));
@@ -395,20 +425,193 @@ export function createView(canvas, record) {
     tGeo.attributes.position.needsUpdate = true;
   }
   function setBall(p) {
-    ballY = Math.max(p[1], 0);
+    const gyy = hy(p[0], p[2]);
+    ballY = Math.max(p[1], gyy - 0.2);
     ball.position.set(p[0], ballY + BALL_R * ball.scale.x, p[2]);
-    shadow.position.set(p[0], 0.015, p[2]);
-    shadow.visible = p[1] > -0.02 && p[1] < 30; shadow.material.opacity = 0.32 * Math.max(0, 1 - p[1] / 30);
-    ball.visible = p[1] > -0.03;
+    const air = p[1] - gyy;
+    shadow.position.set(p[0], gyy + 0.02, p[2]);
+    shadow.visible = air > -0.02 && air < 30; shadow.material.opacity = 0.32 * Math.max(0, 1 - air / 30);
+    ball.visible = air > -0.05;
   }
   function setAim(from, to, show) {
     aim.visible = ring.visible = show;
     if (!show) return;
-    aimGeo.attributes.position.array.set([from[0], 0.05, from[2], to[0], 0.05, to[2]]);
+    const a = aimGeo.attributes.position.array;
+    for (let i = 0; i < AIM_N; i++) {
+      const u = i / (AIM_N - 1), x = from[0] + (to[0] - from[0]) * u, z = from[2] + (to[2] - from[2]) * u;
+      a[i * 3] = x; a[i * 3 + 1] = hy(x, z) + 0.06; a[i * 3 + 2] = z;
+    }
     aimGeo.attributes.position.needsUpdate = true; aim.computeLineDistances();
-    ring.position.set(to[0], 0.06, to[2]);
+    ring.position.set(to[0], hy(to[0], to[2]) + 0.07, to[2]);
     const r = Math.max(0.2, Math.hypot(to[0] - from[0], to[2] - from[2]) / 40); ring.scale.set(r, r, r);
   }
+  // ── 반투명 골프채 (Blender 모델) + 잔상 ──
+  const clubModels = {};
+  const ghostMat = (o) => new THREE.MeshStandardMaterial({ color: 0xe8f7ff, emissive: 0x2a5a70, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.3, transparent: true, opacity: o, depthWrite: false });
+  const clubRoot = new THREE.Group(); scene.add(clubRoot);
+  const ghosts = [];          // [0] = 본체, 1.. = 잔상
+  const clubReady = new GLTFLoader().loadAsync(new URL('../assets/clubs.glb', import.meta.url).href).then((gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    for (const kind of ['driver', 'iron', 'putter']) {
+      const src = gltf.scene.getObjectByName('club_' + kind);
+      const geos = [];
+      src.traverse((o) => { if (o.isMesh) { const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); geos.push(g); } });
+      let len = 0; for (const g of geos) { g.computeBoundingBox(); len = Math.max(len, -g.boundingBox.min.y); }
+      for (const g of geos) {            // 헤드를 뺀 샤프트·그립은 2.5배 굵게
+        const a = g.attributes.position.array;
+        for (let i = 0; i < a.length; i += 3) if (a[i + 1] > -len + 0.06 && Math.hypot(a[i], a[i + 2]) < 0.03) { a[i] *= 2.5; a[i + 2] *= 2.5; }
+        g.attributes.position.needsUpdate = true; g.computeBoundingSphere();
+      }
+      clubModels[kind] = { geos, len };
+    }
+    for (let i = 0; i < 5; i++) {
+      const grp = new THREE.Group(); grp.visible = false; grp.userData.op = i ? 0.16 / i : 0.5;
+      clubRoot.add(grp); ghosts.push(grp);
+    }
+  });
+  let clubKind = null;
+  function useClub(kind) {
+    if (clubKind === kind || !clubModels[kind]) return;
+    clubKind = kind;
+    ghosts.forEach((grp) => { grp.clear(); for (const g of clubModels[kind].geos) grp.add(new THREE.Mesh(g, ghostMat(grp.userData.op))); });
+  }
+  // 채 자세: 공 옆에 선 오른손잡이 기준. 어깨를 중심으로 스윙 면에서 angle(도)만큼 돈다 (−: 백스윙, +: 팔로)
+  const hist = [];
+  let pipInfo = null, pipRect = null;
+  const pipCam = new THREE.PerspectiveCamera(58, 1, 0.05, 3000);
+  function setPip(r) { pipRect = r; }
+  const ARC_N = 60, arcHist = [];
+  const arcGeo = new THREE.BufferGeometry();
+  arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_N * 2 * 3), 3));
+  arcGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ARC_N * 2 * 3), 3));
+  { const ix = []; for (let i = 0; i < ARC_N - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } arcGeo.setIndex(ix); }
+  const arc = new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  arc.frustumCulled = false; scene.add(arc);
+  function drawArc(t) {
+    while (arcHist.length && t - arcHist[0].t > 0.7) arcHist.shift();
+    const P = arcGeo.attributes.position.array, C = arcGeo.attributes.color.array, n = arcHist.length;
+    for (let i = 0; i < ARC_N; i++) {
+      const e = arcHist[Math.max(0, n - ARC_N + i)] || arcHist[n - 1];
+      if (!e) break;
+      P.set([...e.head, ...e.inner], i * 6);
+      const k = n ? Math.max(0, 1 - (t - e.t) / 0.7) * Math.min(1, e.sp / 300) : 0;
+      C.set([0.3 * k, 0.85 * k, 1 * k, 0, 0, 0], i * 6);
+    }
+    arc.visible = n > 1;
+    arcGeo.attributes.position.needsUpdate = true; arcGeo.attributes.color.needsUpdate = true;
+  }
+  const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
+  function setClub(o) {
+    if (!ghosts.length) return;
+    if (!o || !o.show) { ghosts.forEach((g) => (g.visible = false)); hist.length = 0; arcHist.length = 0; arc.visible = false; return; }
+    useClub(o.kind);
+    const model = clubModels[o.kind];
+    const B = new THREE.Vector3(o.ball[0], hy(o.ball[0], o.ball[2]), o.ball[2]);
+    const T = new THREE.Vector3(Math.sin(o.aim), 0, Math.cos(o.aim));
+    const R = new THREE.Vector3(-Math.cos(o.aim), 0, Math.sin(o.aim));      // 화면 오른쪽
+    const side = R.clone().negate();                                         // 사람은 공의 왼쪽(화면 기준)에 선다
+    const putt = o.kind === 'putter';
+    const S = B.clone().addScaledVector(side, putt ? 0.42 : 0.78).add(new THREE.Vector3(0, putt ? 1.3 : 1.42, 0));     // 어깨
+    const hands0 = B.clone().addScaledVector(side, putt ? 0.3 : 0.55).add(new THREE.Vector3(0, putt ? 0.82 : 0.76, 0));
+    const head0 = B.clone().addScaledVector(side, 0.02).add(new THREE.Vector3(0, 0.015, 0));
+    const v = head0.clone().sub(S);
+    const n = new THREE.Vector3().crossVectors(v, T).normalize();
+    // 어드레스 때 채 방향: +Y = 헤드→그립, -Z = 페이스(목표 쪽)
+    const yA = hands0.clone().sub(head0).normalize();
+    const zA = T.clone().negate().addScaledVector(yA, T.dot(yA)).normalize();
+    const xA = new THREE.Vector3().crossVectors(yA, zA);
+    const basis = new THREE.Matrix4().makeBasis(xA, yA, zA);
+    const scl = hands0.distanceTo(head0) / model.len;
+    const pose = (deg, face) => {
+      _q.setFromAxisAngle(n, deg * Math.PI / 180);
+      const hands = hands0.clone().sub(S).applyQuaternion(_q).add(S);
+      const rot = new THREE.Matrix4().makeRotationFromQuaternion(_q).multiply(basis)
+        .multiply(new THREE.Matrix4().makeRotationY((face || 0) * Math.PI / 180));
+      return { hands, rot };
+    };
+    pipInfo = { B, side, putt };
+    const cur = pose(o.angle, o.face);
+    hist.unshift(cur); if (hist.length > 12) hist.length = 12;
+    const fast = Math.abs(o.speed || 0) > 250;
+    {
+      const d = new THREE.Vector3(0, -1, 0).applyMatrix4(cur.rot), L = model.len * scl;
+      if (Math.abs(o.speed || 0) > 60) arcHist.push({ t: o.time || 0, sp: Math.abs(o.speed), head: cur.hands.clone().addScaledVector(d, L).toArray(), inner: cur.hands.clone().addScaledVector(d, L - 0.32).toArray() });
+      drawArc(o.time || 0);
+    }
+    ghosts.forEach((g, i) => {
+      const pz = i === 0 ? cur : hist[i * 2];
+      g.visible = !!pz && (i === 0 || fast);
+      if (!g.visible) return;
+      g.position.copy(pz.hands); g.quaternion.setFromRotationMatrix(pz.rot); g.scale.setScalar(scl);
+      const op = (i === 0 ? 0.5 : 0.18 / i) * (o.opacity ?? 1);
+      g.children.forEach((m) => (m.material.opacity = op));
+    });
+  }
+
+  // ── 퍼팅 가이드: 땅을 따라 점 · 1m 눈금 · 2m 거리 숫자 ──
+  const guide = new THREE.Group(); scene.add(guide);
+  const dotGeo = new THREE.CircleGeometry(0.035, 10); dotGeo.rotateX(-Math.PI / 2);
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+  const tickGeo = new THREE.PlaneGeometry(0.34, 0.035); tickGeo.rotateX(-Math.PI / 2);
+  const tickMat = new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.95, depthWrite: false });
+  const labelCache = {};
+  function label(text) {
+    if (labelCache[text]) return labelCache[text];
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+    const g = c.getContext('2d');
+    g.font = '800 44px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(text, 64, 34); g.fillStyle = '#ffe14a'; g.fillText(text, 64, 34);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    return (labelCache[text] = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  }
+  function setPuttGuide(from, aimRad, len, show) {
+    guide.clear();
+    guide.visible = !!show;
+    if (!show) return;
+    const dx = Math.sin(aimRad), dz = Math.cos(aimRad);
+    const total = len + 1.5;
+    for (let d = 0.3; d <= total; d += 0.25) {
+      const x = from[0] + dx * d, z = from[2] + dz * d;
+      const m = new THREE.Mesh(dotGeo, dotMat); m.position.set(x, hy(x, z) + 0.012, z); guide.add(m);
+    }
+    for (let d = 1; d <= total; d += 1) {
+      const x = from[0] + dx * d, z = from[2] + dz * d;
+      const t = new THREE.Mesh(tickGeo, tickMat); t.position.set(x, hy(x, z) + 0.014, z); t.rotation.y = aimRad; guide.add(t);
+      if (d % 2 === 0) {
+        const sp = new THREE.Sprite(label(d + 'm')); sp.position.set(x - dz * 0.45, hy(x, z) + 0.12, z + dx * 0.45); sp.scale.set(0.5, 0.25, 1); guide.add(sp);
+      }
+    }
+  }
+
+  // ── 그린 경사: 내리막 쪽으로 흐르는 점 (퍼팅 때만) ──
+  let slopeDots = null, slopeData = null;
+  function buildSlope(h) {
+    if (slopeDots) { scene.remove(slopeDots); slopeDots.geometry.dispose(); }
+    const pts = [], [gx, gz, gr] = h.green;
+    for (let x = gx - gr; x <= gx + gr; x += 1.2) for (let z = gz - gr; z <= gz + gr; z += 1.2) {
+      if (Math.hypot(x - gx, z - gz) > gr - 0.6) continue;
+      const [a, b] = gradAt(h, x, z), m = Math.hypot(a, b);
+      pts.push([x, z, -a / (m || 1), -b / (m || 1), m]);
+    }
+    const g = new THREE.CircleGeometry(0.075, 8); g.rotateX(-Math.PI / 2);
+    slopeDots = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }), pts.length);
+    slopeDots.frustumCulled = false; slopeDots.visible = false;
+    const col = new THREE.Color();
+    pts.forEach((p, i) => { const k = Math.min(1, p[4] / 0.04); slopeDots.setColorAt(i, col.setRGB(0.6 + 0.4 * k, 1 - 0.55 * k, 1 - 0.8 * k)); });
+    slopeData = pts; scene.add(slopeDots);
+  }
+  function showSlope(on) { if (slopeDots) slopeDots.visible = on; }
+  function animSlope(time) {
+    if (!slopeDots || !slopeDots.visible) return;
+    const m = new THREE.Matrix4();
+    slopeData.forEach(([x, z, dx, dz, k], i) => {
+      const ph = ((time * (0.35 + k * 10)) + (x * 0.37 + z * 0.21)) % 1;
+      const px = x + dx * ph * 0.9, pz = z + dz * ph * 0.9;
+      m.makeTranslation(px, hy(px, pz) + 0.015, pz); slopeDots.setMatrixAt(i, m);
+    });
+    slopeDots.instanceMatrix.needsUpdate = true;
+  }
+
   // 그림자 범위를 보는 곳에 맞춘다
   const focus = new THREE.Vector3();
   function setFocus(p) { focus.set(p[0], 0, p[2]); }
@@ -429,7 +632,23 @@ export function createView(canvas, record) {
       for (let i = 0; i < a.length; i += 3) { const u = b0[i] / 0.62; a[i + 2] = Math.sin(time * 5 + u * 5) * 0.06 * u; }
       g.attributes.position.needsUpdate = true;
     }
+    animSlope(time);
     renderer.render(scene, camera);
+    // 작은 화면: 채를 정면에서 본 모습
+    if (pipRect && pipInfo && ghosts[0] && ghosts[0].visible) {
+      const { B, side, putt } = pipInfo, d = putt ? 2.1 : 3.3;
+      pipCam.position.copy(B).addScaledVector(side, -d + 0.4).add(new THREE.Vector3(0, putt ? 0.7 : 1.15, 0));
+      pipCam.lookAt(B.clone().addScaledVector(side, 0.4).add(new THREE.Vector3(0, putt ? 0.55 : 1.0, 0)));
+      pipCam.aspect = pipRect.w / pipRect.h; pipCam.updateProjectionMatrix();
+      const H = renderer.domElement.clientHeight;
+      renderer.setScissorTest(true);
+      renderer.setViewport(pipRect.x, H - pipRect.y - pipRect.h, pipRect.w, pipRect.h);
+      renderer.setScissor(pipRect.x, H - pipRect.y - pipRect.h, pipRect.w, pipRect.h);
+      sky.position.copy(pipCam.position);
+      renderer.render(scene, pipCam);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, renderer.domElement.clientWidth, H);
+    }
   }
-  return { camera, ready, buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, get mapCanvas() { return mapCanvas; } };
+  return { scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, get mapCanvas() { return mapCanvas; } };
 }

@@ -4,117 +4,210 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>스윙 센서 - 플레이</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: 'Malgun Gothic', system-ui, sans-serif; color: #fff; }
+  html, body { height: 100%; overflow: hidden; background: #000; }
   #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .panel { position: fixed; background: rgba(8, 22, 16, 0.78); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; backdrop-filter: blur(4px); }
-  .num { font-variant-numeric: tabular-nums; }
+  .hud { position: fixed; z-index: 2; }
 
-  /* 홀 정보 */
-  #holeBox { left: 14px; top: 14px; display: flex; overflow: hidden; }
-  #holeBox .no { background: #1f8a4c; padding: 10px 16px; font-size: 34px; font-weight: 800; line-height: 1; display: flex; align-items: center; }
-  #holeBox .no small { font-size: 16px; margin-left: 2px; }
-  #holeBox .info { padding: 8px 14px; line-height: 1.35; }
-  #holeBox .info b { font-size: 20px; }
-  #holeBox .lie { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: #2c5e40; font-size: 13px; }
+  /* ── 홀 카드 (왼쪽 위) ── */
+  #holeBox { left: 16px; top: 16px; display: flex; overflow: hidden; padding: 0; min-width: 300px; }
+  #holeBox .no { width: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(160deg, #3ae08a, #0f7a40); position: relative; }
+  #holeBox .no::after { content: ''; position: absolute; right: -12px; top: 0; bottom: 0; width: 24px; background: inherit; transform: skewX(-12deg); z-index: -1; }
+  #holeBox .no small { font: 700 11px var(--f-body); letter-spacing: 3px; opacity: .85; }
+  #holeBox .no b { font: 800 46px/1 var(--f-num); }
+  #holeBox .info { padding: 10px 16px 10px 24px; display: flex; flex-direction: column; gap: 4px; }
+  #holeBox .top { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink2); }
+  #holeBox .par { font: 800 20px var(--f-num); color: #fff; letter-spacing: 1px; }
+  #holeBox .par i { font-style: normal; color: var(--gold); }
+  #holeBox .remain { display: flex; align-items: baseline; gap: 6px; }
+  #holeBox .remain b { font: 800 38px/1 var(--f-num); }
+  #holeBox .remain span { font-size: 13px; color: var(--ink2); }
+  #hLie { font-size: 12px; padding: 2px 9px; }
+  .lie-tee, .lie-fairway { background: rgba(47, 210, 122, .25); color: #9ff0c4; }
+  .lie-rough { background: rgba(140, 170, 60, .3); color: #d7ee9a; }
+  .lie-bunker { background: rgba(243, 220, 160, .25); color: var(--sand); }
+  .lie-green, .lie-fringe { background: rgba(79, 216, 255, .22); color: #aeeaff; }
 
-  /* 바람 */
-  #wind { left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 18px; display: flex; align-items: center; gap: 10px; }
-  #windArrow { width: 34px; height: 34px; transition: transform .3s; }
-  #wind b { font-size: 20px; }
+  /* ── 바람 (가운데 위) ── */
+  #wind { left: 50%; top: 16px; transform: translateX(-50%); padding: 8px 18px 8px 10px; display: flex; align-items: center; gap: 12px; border-radius: 999px; }
+  #windArrow { width: 42px; height: 42px; transition: transform .4s; }
+  #wind .lbl { font-size: 11px; letter-spacing: 2px; color: var(--ink2); font-weight: 700; }
+  #wind b { font: 800 28px/1 var(--f-num); }
+  #wind small { font: 700 14px var(--f-num); color: var(--ink2); margin-left: 2px; }
 
-  /* 오른쪽 위: 스코어 · 클럽 */
-  #scoreBox { right: 14px; top: 14px; padding: 8px 14px; text-align: right; line-height: 1.4; }
-  #scoreBox .sc { font-size: 26px; font-weight: 800; }
-  #clubBox { right: 14px; top: 92px; padding: 6px; display: flex; align-items: center; gap: 6px; }
-  #clubBox span { min-width: 104px; text-align: center; font-size: 17px; font-weight: 700; }
-  button { background: rgba(255,255,255,0.12); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font-size: 16px; cursor: pointer; font-family: inherit; }
-  button:active { background: rgba(255,255,255,0.3); }
+  /* ── 스코어 · 클럽 (오른쪽 위) ── */
+  #right { right: 16px; top: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  #scoreBox { display: flex; align-items: center; gap: 14px; padding: 8px 16px; }
+  #scoreBox .lbl { font-size: 12px; letter-spacing: 2px; color: var(--ink2); font-weight: 700; }
+  #total { font: 800 34px/1 var(--f-num); min-width: 40px; text-align: right; }
+  #clubBox { display: flex; align-items: center; gap: 6px; padding: 6px; }
+  #clubBox .cl { display: flex; align-items: center; gap: 10px; min-width: 150px; padding: 0 6px; }
+  #clubAbbr { font: 800 30px/1 var(--f-num); color: var(--gold); width: 42px; text-align: center; }
+  #club { font-size: 15px; font-weight: 700; }
+  #clubBox .btn { padding: 8px 11px; font-size: 13px; }
+  #clubBox .cn { display: flex; flex-direction: column; line-height: 1.15; }
+  #clubCarry { font: 700 13px var(--f-num); color: var(--ink2); letter-spacing: .5px; }
+  #rail { display: flex; flex-direction: column; padding: 5px; gap: 3px; min-width: 120px; }
+  #rail button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 4px 9px; border-radius: 7px; font: 700 13px var(--f-body); color: var(--ink2); }
+  #rail button b { font: 800 17px/1 var(--f-num); width: 28px; color: #fff; }
+  #rail button i { font-style: normal; margin-left: auto; font: 700 13px var(--f-num); }
+  #rail button.sel { background: linear-gradient(90deg, rgba(255,200,61,.35), rgba(255,200,61,.08)); color: #fff; }
+  #rail button.sel b { color: var(--gold); }
+  #rail button.rec::after { content: '추천'; font: 800 10px var(--f-body); color: #0b2; background: #7dffb7; padding: 1px 5px; border-radius: 4px; margin-left: 4px; }
+  #rail button.off { opacity: .28; pointer-events: none; }
+  #codeBox { padding: 7px 12px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  #codeBox b { font: 800 18px var(--f-num); letter-spacing: 3px; color: var(--gold); }
 
-  /* 미니맵 */
-  #mapBox { left: 14px; bottom: 14px; padding: 6px; }
-  #map { display: block; width: 170px; height: 300px; border-radius: 8px; }
+  /* ── 미니맵 ── */
+  #mapBox { left: 16px; bottom: 16px; padding: 6px; }
+  #mapBox .lbl { position: absolute; left: 14px; top: 12px; font-size: 11px; font-weight: 800; letter-spacing: 2px; color: var(--ink2); z-index: 1; }
+  #map { display: block; width: 170px; height: 300px; border-radius: 9px; }
 
-  /* 샷 데이터 */
-  #shotBox { right: 14px; bottom: 14px; width: 250px; padding: 12px 14px; transition: opacity .3s; }
-  #shotBox h4 { margin: 0 0 8px; font-size: 14px; opacity: .75; font-weight: 600; }
-  #shotBox .big { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid rgba(255,255,255,.15); padding-bottom: 6px; margin-bottom: 6px; }
-  #shotBox .big b { font-size: 34px; }
-  #shotBox .row { display: flex; justify-content: space-between; font-size: 15px; line-height: 1.75; }
-  #shotBox .row b { font-size: 16px; }
+  /* ── 샷 데이터 ── */
+  #shotBox { right: 16px; bottom: 16px; width: 280px; padding: 0; overflow: hidden; transition: opacity .35s, transform .35s; }
+  #shotBox.off { opacity: 0; transform: translateX(20px); }
+  #shotBox .hd { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; background: linear-gradient(90deg, rgba(47,210,122,.35), rgba(47,210,122,0)); font-size: 13px; font-weight: 800; letter-spacing: 1px; }
+  #shotBox .big { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 14px 6px; }
+  #shotBox .big span { font-size: 13px; color: var(--ink2); font-weight: 700; }
+  #shotBox .big b { font: 800 58px/1 var(--f-num); }
+  #shotBox .big b small { font-size: 22px; margin-left: 3px; color: var(--ink2); }
+  #shotBox .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+  #shotBox .grid div { background: rgba(7, 15, 22, .92); padding: 7px 12px; }
+  #shotBox .grid span { display: block; font-size: 11px; color: var(--ink2); font-weight: 700; letter-spacing: .5px; }
+  #shotBox .grid b { font: 700 21px var(--f-num); }
 
-  /* 가운데 아래 상태 */
-  #status { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 10px 22px; font-size: 18px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: #c44; display: inline-block; }
-  .dot.ok { background: #3c3; } .dot.wait { background: #d9a23a; }
-  #aimL, #aimR { position: fixed; bottom: 16px; font-size: 22px; padding: 8px 16px; }
-  #aimL { left: calc(50% - 250px); } #aimR { left: calc(50% + 196px); }
+  /* ── 가운데 아래: 상태 · 조준 · 퍼팅 세기 ── */
+  #status { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 11px 22px; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 12px; white-space: nowrap; border-radius: 999px; }
+  #status.ready { border-color: rgba(47, 210, 122, .7); box-shadow: 0 0 0 1px rgba(47,210,122,.4), 0 0 26px rgba(47, 210, 122, .45); }
+  #aimL, #aimR { bottom: 16px; font-size: 20px; padding: 9px 15px; border-radius: 999px; }
+  #aimL { left: calc(50% - 265px); } #aimR { left: calc(50% + 212px); }
+  #mull { left: 198px; bottom: 16px; padding: 9px 14px; font-size: 14px; }
 
-  /* 가운데 배너 */
-  #banner { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: all .35s; text-align: center; pointer-events: none; text-shadow: 0 3px 14px rgba(0,0,0,.6); }
-  #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  #banner .t { font-size: 64px; font-weight: 900; letter-spacing: 2px; }
-  #banner .s { font-size: 22px; margin-top: 6px; }
-  #banner.intro .t { font-size: 46px; }
+  #aimMeter { left: 50%; bottom: 78px; transform: translateX(-50%); padding: 10px 18px; text-align: center; width: 300px; }
+  #aimMeter .lbl { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: var(--cyan); }
+  #aimMeter svg { width: 260px; height: 70px; display: block; margin: 4px auto 0; }
+  #aimVal { font: 800 24px var(--f-num); }
 
-  /* 스코어카드 */
-  #card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px 22px; display: none; }
-  #card h3 { margin: 0 0 12px; text-align: center; }
-  #card table { border-collapse: collapse; font-size: 18px; }
-  #card td, #card th { border: 1px solid rgba(255,255,255,.2); padding: 8px 16px; text-align: center; min-width: 58px; }
-  #card th { background: rgba(31,138,76,.5); }
-  .s-m2 { background: #d9a520; border-radius: 50%; } .s-m1 { color: #6cf; font-weight: 800; } .s-p1 { color: #f99; }
+  #puttBar { left: 50%; top: 70px; transform: translateX(-50%); padding: 10px 16px; display: flex; align-items: center; gap: 14px; }
+  #puttBar .lbl { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--ink2); }
+  #puttBar .bar { position: relative; width: 240px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.1); overflow: visible; }
+  #puttBar .seg { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+  #puttBar .seg i { background: rgba(255,255,255,.08); border-radius: 3px; }
+  #pbRec { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: linear-gradient(90deg, rgba(79,216,255,.4), rgba(79,216,255,.85)); transition: width .4s; }
+  #pbAct { position: absolute; top: -6px; width: 4px; height: 26px; margin-left: -2px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 10px var(--gold); transition: left .5s; }
+  #pbLabel { font: 800 22px var(--f-num); min-width: 64px; }
 
-  #tag { position: fixed; left: 196px; bottom: 16px; font-size: 12px; opacity: .65; }
-  #codeBox { right: 14px; top: 150px; padding: 6px 12px; font-size: 14px; }
-  .hide { display: none !important; }
+  /* ── 알림 (연습 스윙 등) ── */
+  #toast { left: 50%; top: 128px; transform: translate(-50%, -10px); padding: 8px 18px; font-size: 15px; font-weight: 700; opacity: 0; transition: all .3s; border-radius: 999px; display: flex; gap: 10px; align-items: center; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast b { font: 800 20px var(--f-num); color: var(--cyan); }
+
+  /* ── 큰 배너 ── */
+  #banner { position: fixed; z-index: 3; left: 0; right: 0; top: 34%; transform: translateY(-50%); text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #banner.show { opacity: 1; }
+  #banner .rib { display: inline-block; position: relative; padding: 6px 70px 10px; }
+  #banner .rib::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(6,14,20,.72) 18%, rgba(6,14,20,.72) 82%, transparent); transform: scaleX(0); transition: transform .45s cubic-bezier(.2,.9,.2,1); }
+  #banner.show .rib::before { transform: scaleX(1); }
+  #bT { position: relative; font-family: var(--f-title); font-size: 84px; line-height: 1.05; letter-spacing: 2px;
+        background: linear-gradient(180deg, #ffffff 30%, var(--c2, #cfe8da)); -webkit-background-clip: text; background-clip: text; color: transparent;
+        filter: drop-shadow(0 4px 0 rgba(0,0,0,.35)) drop-shadow(0 10px 24px rgba(0,0,0,.45));
+        transform: scale(.6); opacity: 0; transition: transform .5s cubic-bezier(.2,1.4,.3,1), opacity .3s; }
+  #banner.show #bT { transform: scale(1); opacity: 1; }
+  #bS { position: relative; font-size: 22px; font-weight: 700; margin-top: 2px; color: var(--ink); text-shadow: 0 2px 8px rgba(0,0,0,.6); opacity: 0; transform: translateY(8px); transition: all .4s .15s; }
+  #banner.show #bS { opacity: 1; transform: none; }
+  #banner.intro #bT { font-size: 66px; }
+  #banner.gold { --c2: #ffc83d; } #banner.green { --c2: #7dffb7; } #banner.red { --c2: #ff7b7f; } #banner.blue { --c2: #7fd8ff; } #banner.sand { --c2: #f3dca0; }
+  #banner.intro .rib { padding-top: 14px; }
+  #banner .pre { position: relative; display: block; font: 800 16px var(--f-num); letter-spacing: 8px; color: var(--gold); opacity: 0; transition: opacity .4s .1s; }
+  #banner.show .pre { opacity: 1; }
+
+  /* ── 스코어카드 ── */
+  #card { left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.94); padding: 0; overflow: hidden; opacity: 0; transition: all .35s; pointer-events: none; }
+  #card.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #card h3 { margin: 0; padding: 14px 22px; font-family: var(--f-title); font-weight: 400; font-size: 26px; background: linear-gradient(90deg, #17a25a, #0d5f35); letter-spacing: 1px; }
+  #card table { border-collapse: collapse; font-size: 18px; margin: 14px 20px 18px; }
+  #card td, #card th { padding: 9px 16px; text-align: center; min-width: 62px; border-bottom: 1px solid var(--line); }
+  #card th { font-size: 13px; color: var(--ink2); font-weight: 800; letter-spacing: 1px; }
+  #card td { font: 700 26px var(--f-num); }
+  #card tr td:first-child, #card tr th:first-child { text-align: left; font: 800 13px var(--f-body); color: var(--ink2); letter-spacing: 1px; }
+  .sc { display: inline-flex; width: 38px; height: 38px; align-items: center; justify-content: center; }
+  .s-m2 { border-radius: 50%; background: var(--gold); color: #222; } .s-m1 { border-radius: 50%; border: 2px solid var(--cyan); color: var(--cyan); }
+  .s-p1 { border: 2px solid var(--red); color: #ffb3b5; } .s-p2 { border: 4px double var(--red); color: #ffb3b5; }
+
+  #pip { right: 16px; bottom: 16px; width: 300px; height: 250px; border-radius: 14px; border: 1px solid rgba(255,255,255,.35); box-shadow: 0 8px 30px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.2); pointer-events: none; }
+  #pip .lbl { position: absolute; left: 10px; top: 8px; font: 800 12px var(--f-num); letter-spacing: 2px; color: #fff; text-shadow: 0 1px 3px #000; }
+  #pipT { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font: 800 15px var(--f-body); color: #fff; text-shadow: 0 1px 4px #000; }
+  #tag { left: 198px; bottom: 64px; font-size: 12px; color: var(--ink2); }
+  #testBtn { padding: 6px 12px; font-size: 13px; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
-<div class="panel" id="holeBox">
-  <div class="no num"><span id="hNo">1</span><small>H</small></div>
+<div class="hud panel" id="holeBox">
+  <div class="no"><small>HOLE</small><b id="hNo">1</b></div>
   <div class="info">
-    <div><b>PAR <span id="hPar">4</span></b> · <span id="hLen" class="num">330</span>m</div>
-    <div><span id="hStroke">1</span>타째 · 남은 거리 <b class="num" id="hRemain">330</b>m</div>
-    <span class="lie" id="hLie">티</span>
+    <div class="top"><span class="par">PAR <i id="hPar">4</i></span><span class="num" style="font-size:17px;font-weight:700;color:#fff"><span id="hLen">330</span>m</span><span id="hName">솔바람</span></div>
+    <div class="remain"><span><b id="hStroke" class="num" style="font-size:22px">1</b>타째</span><span style="margin-left:8px">남은 거리</span><b class="num" id="hRemain">330</b><span>m</span></div>
+    <div><span class="chip lie-tee" id="hLie">티</span></div>
   </div>
 </div>
 
-<div class="panel" id="wind">
-  <svg id="windArrow" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M17 5 L24 20 L17 16 L10 20 Z" fill="#7fd3ff"/></svg>
-  <div>바람 <b class="num" id="windSp">0.0</b> m/s</div>
+<div class="hud panel" id="wind">
+  <svg id="windArrow" viewBox="0 0 42 42"><circle cx="21" cy="21" r="19" fill="rgba(79,216,255,.08)" stroke="rgba(79,216,255,.45)" stroke-width="1.5"/><path d="M21 6 L29 24 L21 19.5 L13 24 Z" fill="#4fd8ff"/><circle cx="21" cy="21" r="2.5" fill="#fff"/></svg>
+  <div><div class="lbl">바람</div><b class="num" id="windSp">0.0</b><small>m/s</small></div>
 </div>
 
-<div class="panel" id="scoreBox">
-  <div style="font-size:13px;opacity:.75">스코어</div>
-  <div class="sc num" id="total">E</div>
-</div>
-<div class="panel" id="clubBox"><button id="clubPrev">◀</button><span id="club">드라이버</span><button id="clubNext">▶</button></div>
-<div class="panel" id="codeBox"><span class="dot" id="dot"></span> <span id="conn">센서 연결 코드 <b id="code">----</b></span></div>
-
-<div class="panel" id="mapBox"><canvas id="map" width="340" height="600"></canvas></div>
-
-<div class="panel" id="shotBox" style="opacity:0">
-  <h4 id="shotTitle">샷 데이터</h4>
-  <div class="big"><span>비거리</span><span><b class="num" id="sCarry">0</b> m</span></div>
-  <div class="row"><span>총 거리</span><b class="num" id="sTotal">-</b></div>
-  <div class="row"><span>볼 스피드</span><b class="num" id="sBall">-</b></div>
-  <div class="row"><span>헤드 스피드</span><b class="num" id="sHead">-</b></div>
-  <div class="row"><span>발사각</span><b class="num" id="sLaunch">-</b></div>
-  <div class="row"><span>백스핀</span><b class="num" id="sSpin">-</b></div>
-  <div class="row"><span>방향</span><b class="num" id="sDir">-</b></div>
+<div class="hud" id="right">
+  <div class="panel" id="scoreBox"><span class="lbl">스코어</span><span id="total">E</span></div>
+  <div class="panel" id="clubBox"><button class="btn" id="clubPrev">◀</button><div class="cl"><span id="clubAbbr">DR</span><span class="cn"><span id="club">드라이버</span><small id="clubCarry">185m</small></span></div><button class="btn" id="clubNext">▶</button></div>
+  <div class="panel" id="rail"></div>
+  <div class="panel" id="codeBox"><span class="dot" id="dot"></span><span id="conn">센서 코드 <b id="code">----</b></span></div>
 </div>
 
-<button class="panel hide" id="aimL">⟲</button>
-<button class="panel hide" id="aimR">⟳</button>
-<div class="panel" id="status"><span class="dot" id="rdot"></span><span id="statusT">준비 중</span><button id="testBtn" class="hide">시험 스윙</button></div>
+<div class="hud panel" id="mapBox"><span class="lbl">코스</span><canvas id="map" width="340" height="600"></canvas></div>
 
-<div id="banner"><div class="t" id="bT"></div><div class="s" id="bS"></div></div>
-<div class="panel" id="card"><h3>스코어카드</h3><table id="cardT"></table></div>
-<div id="tag"></div>
+<div class="hud panel off" id="shotBox">
+  <div class="hd"><span id="shotTitle">샷 데이터</span><span id="shotNo" class="num"></span></div>
+  <div class="big"><span id="sBigLbl">비거리</span><b class="num" id="sCarry">0<small>m</small></b></div>
+  <div class="grid">
+    <div><span>총 거리</span><b class="num" id="sTotal">-</b></div>
+    <div><span>방향</span><b class="num" id="sDir">-</b></div>
+    <div><span>볼 스피드</span><b class="num" id="sBall">-</b></div>
+    <div><span>헤드 스피드</span><b class="num" id="sHead">-</b></div>
+    <div><span>발사각</span><b class="num" id="sLaunch">-</b></div>
+    <div><span>백스핀</span><b class="num" id="sSpin">-</b></div>
+  </div>
+</div>
+
+<div class="hud panel hide" id="aimMeter">
+  <div class="lbl">조준 중 · 채를 내리면 확정</div>
+  <svg viewBox="0 0 260 70">
+    <path d="M20 64 A110 110 0 0 1 240 64" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M110 18 A110 110 0 0 1 150 18" fill="none" stroke="rgba(79,216,255,.35)" stroke-width="10"/>
+    <g id="aimNeedle" style="transform-origin:130px 128px;transition:transform .12s"><line x1="130" y1="128" x2="130" y2="12" stroke="#4fd8ff" stroke-width="4" stroke-linecap="round"/><circle cx="130" cy="14" r="6" fill="#fff"/></g>
+  </svg>
+  <div><span class="num" id="aimVal">0.0°</span></div>
+</div>
+
+<div class="hud panel hide" id="puttBar">
+  <span class="lbl">세기</span>
+  <div class="bar"><div id="pbRec"></div><div class="seg"><i></i><i></i><i></i><i></i><i></i></div><div id="pbAct" class="hide"></div></div>
+  <span class="num" id="pbLabel">0.0m</span>
+</div>
+
+<div class="hud panel" id="toast"></div>
+<div class="hud hide" id="pip"><span class="lbl">SWING VIEW</span><span id="pipT"></span></div>
+
+<button class="hud btn panel hide" id="aimL">⟲</button>
+<button class="hud btn panel hide" id="aimR">⟳</button>
+<button class="hud btn panel hide" id="mull">↶ 멀리건</button>
+<div class="hud panel" id="status"><span class="dot" id="rdot"></span><span id="statusT">준비 중</span><button id="testBtn" class="btn hide">시험 스윙</button></div>
+
+<div id="banner"><div class="rib"><span class="pre" id="bPre"></span><div id="bT"></div><div id="bS"></div></div></div>
+<div class="hud panel" id="card"><h3>스코어카드</h3><table id="cardT"></table></div>
+<div class="hud" id="tag"></div>
 
 <script src="lib/peerjs.min.js"></script>
 <script src="link.js"></script>

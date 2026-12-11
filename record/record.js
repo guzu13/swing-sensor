@@ -49,7 +49,7 @@ async function go(url) {
   // 1) 플레이 방법 3장
   await go('http://localhost:8080/howto.html?record');
   await sleep(800);
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < 4; k++) {
     await evalJs(`show(${k})`);
     const t0 = Date.now();
     while (Date.now() - t0 < 500) { await shot(1); }          // 넘어가는 장면
@@ -63,7 +63,7 @@ async function go(url) {
   for (let i = 0; i < 200; i++) { if (await evalJs('!!window.__ready')) break; await sleep(200); }
   await sleep(500);
   let done = 0, n = 0;
-  while (n < FPS * 120) {
+  while (n < FPS * 160) {
     await evalJs(`__advance(${1 / FPS}, 4)`);
     await shot(1); n++;
     if (!done && await evalJs('!!window.__demoDone')) done = n;

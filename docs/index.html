@@ -4,21 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>스윙 센서</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0f1a14; color: #e8f0ea; font-family: system-ui, sans-serif; }
-  h1 { font-size: 26px; margin: 0 0 10px; }
-  a { display: block; width: 270px; padding: 20px; text-align: center; border-radius: 14px; background: #1f5136; color: #fff; text-decoration: none; font-size: 20px; }
-  a.play { background: #1f8a4c; font-weight: 700; }
-  a.view { background: #234a6b; }
-  a.help { background: #3a3f4a; padding: 14px; font-size: 17px; }
-  small { opacity: .6; display: block; font-size: 14px; margin-top: 6px; font-weight: 400; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px;
+    background: radial-gradient(ellipse at 50% 0%, rgba(47,210,122,.28), transparent 60%), linear-gradient(180deg, #0b1d14, #050c09); }
+  .logo { text-align: center; margin-bottom: 14px; }
+  .logo .k { font: 800 15px var(--f-num); letter-spacing: 8px; color: var(--gold); }
+  .logo h1 { margin: 2px 0 0; font: 400 52px/1 var(--f-title); letter-spacing: 1px; }
+  .logo h1 i { font-style: normal; color: var(--green); }
+  .logo p { margin: 8px 0 0; color: var(--ink2); font-size: 15px; }
+  a.card { width: min(340px, 86vw); display: flex; align-items: center; gap: 16px; padding: 16px 20px; color: #fff; text-decoration: none; transition: transform .15s; }
+  a.card:active { transform: scale(.97); }
+  a.card .ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 24px; background: rgba(255,255,255,.08); }
+  a.card b { display: block; font-size: 19px; }
+  a.card small { color: var(--ink2); font-size: 13px; }
+  a.card.play { background: linear-gradient(135deg, #2fd27a, #0f7a40); border-color: rgba(255,255,255,.3); box-shadow: 0 10px 30px rgba(19,145,76,.45); padding: 22px 20px; }
+  a.card.play b { font: 400 26px var(--f-title); letter-spacing: 1px; }
+  a.card.play small { color: rgba(255,255,255,.85); }
+  a.card.play .ic { background: rgba(0,0,0,.18); }
 </style>
 </head>
 <body>
-  <h1>⛳ 스윙 센서</h1>
-  <a class="play" href="play.html">🏌️ 플레이<small>패드 · 코스 3홀</small></a>
-  <a href="sensor.html">📱 센서<small>채에 묶을 핸드폰</small></a>
-  <a class="view" href="view.html">📈 그래프<small>센서 값 확인용</small></a>
-  <a class="help" href="howto.html">📖 플레이 방법</a>
+  <div class="logo"><div class="k">HOME SCREEN GOLF</div><h1>스윙 <i>센서</i></h1><p>연습채 + 핸드폰 + 패드</p></div>
+  <a class="card panel play" href="play.html"><span class="ic">⛳</span><span><b>플레이</b><small>패드에서 열기 · 코스 3홀</small></span></a>
+  <a class="card panel" href="sensor.html"><span class="ic">📱</span><span><b>센서</b><small>채에 묶을 핸드폰에서 열기</small></span></a>
+  <a class="card panel" href="howto.html"><span class="ic">📖</span><span><b>플레이 방법</b><small>연결 · 조준 · 멀리건</small></span></a>
+  <a class="card panel" href="view.html"><span class="ic">📈</span><span><b>센서 그래프</b><small>값 확인용</small></span></a>
 </body>
 </html>

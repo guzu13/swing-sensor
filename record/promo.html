@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>홍보 영상</title>
+<link rel="stylesheet" href="/docs/ui.css">
+<style>
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: #000; }
+  #bg { position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover; transform-origin: 50% 50%; }
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  #shade { background: #000; opacity: 0; }
+  #flash { background: #fff; opacity: 0; }
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .kick { font: 800 22px var(--f-num); letter-spacing: 12px; color: var(--gold); }
+  .big { font: 400 92px/1.08 var(--f-title); letter-spacing: 1px; text-shadow: 0 6px 30px rgba(0,0,0,.55); }
+  .big i { font-style: normal; color: var(--green); }
+  .sub { font-size: 26px; font-weight: 700; color: rgba(255,255,255,.85); margin-top: 14px; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  /* 아래 자막 */
+  #lower { position: absolute; left: 214px; bottom: 96px; padding: 18px 26px 20px; border-radius: 18px; background: linear-gradient(90deg, rgba(4,12,9,.78), rgba(4,12,9,.35) 80%, transparent); }
+  #lower .tag { display: inline-block; font: 800 16px var(--f-num); letter-spacing: 5px; color: #06100b; background: var(--gold); padding: 4px 12px; border-radius: 6px; }
+  #lower .t { font: 400 58px/1.1 var(--f-title); margin-top: 10px; text-shadow: 0 4px 24px rgba(0,0,0,.7); }
+  #lower .d { font-size: 24px; font-weight: 700; margin-top: 6px; color: rgba(255,255,255,.9); text-shadow: 0 2px 12px rgba(0,0,0,.8); }
+  /* 준비물 카드 */
+  #items { gap: 26px; flex-direction: row; }
+  .it { width: 300px; padding: 30px 24px; text-align: center; }
+  .it .ic { font-size: 70px; line-height: 1; }
+  .it b { display: block; font: 400 40px var(--f-title); margin-top: 16px; }
+  .it small { display: block; font-size: 19px; color: var(--ink2); margin-top: 6px; font-weight: 700; }
+  #plus { font: 400 54px var(--f-title); color: var(--gold); margin-top: 34px; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+  /* 연결 장면 */
+  #connect svg { width: 1080px; height: auto; }
+  /* 엔딩 */
+  #end .logo { font: 400 120px/1 var(--f-title); }
+  #end .logo i { font-style: normal; color: var(--green); }
+  #end .chips { display: flex; gap: 14px; margin-top: 30px; }
+  #end .chips span { font-size: 22px; font-weight: 800; padding: 10px 22px; border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); }
+  #end .url { margin-top: 34px; font: 700 30px var(--f-num); letter-spacing: 2px; color: var(--cyan); }
+  #end .eq { margin-top: 18px; font-size: 28px; font-weight: 800; }
+  #end .eq b { color: var(--gold); }
+  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; }
+</style>
+</head>
+<body>
+<img id="bg">
+<div class="layer" id="shade"></div>
+
+<div class="layer center" id="title">
+  <div class="kick" id="tK">HOME SCREEN GOLF</div>
+  <div class="big" id="tB">우리 집이<br><i>스크린골프장</i></div>
+  <div class="sub" id="tS">연습채 한 자루로 시작하는 진짜 라운드</div>
+</div>
+
+<div class="layer center">
+  <div class="center" id="items" style="display:flex">
+    <div class="it panel" id="i1"><div class="ic">🏌️</div><b>연습채</b><small>짧은 연습용이면 충분</small></div>
+    <div class="it panel" id="i2"><div class="ic">📱</div><b>핸드폰</b><small>채에 묶으면 스윙 센서</small></div>
+    <div class="it panel" id="i3"><div class="ic">📟</div><b>패드</b><small>화면은 패드나 TV로</small></div>
+  </div>
+  <div id="plus">이거면 끝!</div>
+</div>
+
+<div class="layer center" id="connect">
+  <svg viewBox="0 0 1080 420">
+    <!-- 채 + 핸드폰 -->
+    <g id="cClub">
+      <line x1="40" y1="230" x2="420" y2="230" stroke="#c9ced3" stroke-width="12" stroke-linecap="round"/>
+      <rect x="20" y="212" width="130" height="36" rx="14" fill="#2b2b2b"/>
+      <path d="M412 204 Q470 196 480 230 Q470 266 418 258 Z" fill="#9aa3ab" stroke="#6c757d" stroke-width="3"/>
+      <g id="cPhone">
+        <rect x="170" y="168" width="82" height="124" rx="13" fill="#1b1f24" stroke="#5b6670" stroke-width="4"/>
+        <rect x="179" y="181" width="64" height="98" rx="6" fill="#13914c"/>
+        <text x="211" y="236" text-anchor="middle" font-size="18" fill="#fff" font-weight="800">센서</text>
+      </g>
+      <rect id="cBand1" x="162" y="186" width="98" height="14" rx="5" fill="#ffc83d"/>
+      <rect id="cBand2" x="162" y="262" width="98" height="14" rx="5" fill="#ffc83d"/>
+    </g>
+    <!-- 신호 -->
+    <g id="cWave" fill="none" stroke="#4fd8ff" stroke-width="6" stroke-linecap="round">
+      <path d="M560 200 q20 30 0 60"/><path d="M590 180 q34 50 0 100"/><path d="M620 160 q48 70 0 140"/>
+    </g>
+    <!-- 패드 -->
+    <g id="cPad">
+      <rect x="690" y="80" width="370" height="260" rx="22" fill="#1b1f24" stroke="#5b6670" stroke-width="5"/>
+      <rect x="708" y="98" width="334" height="224" rx="10" fill="#3d7fd1"/>
+      <rect x="708" y="230" width="334" height="92" fill="#4f9a3c"/>
+      <rect x="860" y="112" width="166" height="44" rx="10" fill="rgba(8,22,16,.85)"/>
+      <circle id="cDot" cx="882" cy="134" r="8" fill="#ffc83d"/>
+      <text id="cCode" x="950" y="142" text-anchor="middle" font-size="22" fill="#fff" font-weight="800">코드 5558</text>
+    </g>
+  </svg>
+  <div class="big" style="font-size:60px;margin-top:6px" id="cT">묶고, 코드 넣고, 끝</div>
+  <div class="sub" id="cS">선도 설치도 없이 · 인터넷만 되면 바로 연결</div>
+</div>
+
+<div class="layer" id="lowerL"><div id="lower"><span class="tag" id="lTag">PRACTICE</span><div class="t" id="lT"></div><div class="d" id="lD"></div></div></div>
+
+<div class="layer center" id="end">
+  <div class="kick">HOME SCREEN GOLF</div>
+  <div class="logo">스윙 <i>센서</i></div>
+  <div class="eq">연습채 <b>+</b> 핸드폰 <b>+</b> 패드 <b>=</b> 우리 집 스크린골프</div>
+  <div class="chips"><span>설치 없음</span><span>무료</span><span>웹에서 바로</span></div>
+  <div class="url">guzu13.github.io/swing-sensor</div>
+</div>
+
+<div class="bar" id="barT" style="top:0"></div><div class="bar" id="barB" style="bottom:0"></div>
+<div class="layer" id="flash"></div>
+
+<script>
+const P = new URLSearchParams(location.search);
+const H = +(P.get('h') || 0);                     // 플레이 방법 장면 수 (프레임)
+const FPS = 30;
+const frameOf = (g) => H + Math.max(0, Math.round(g * FPS) - 1);
+const $ = (id) => document.getElementById(id);
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (x) => { x = cl(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const outB = (x) => { x = cl(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const fadeIO = (u, d, a = 0.35, b = 0.35) => cl(Math.min(u / a, (d - u) / b));
+
+// 장면: [시작, 길이, 그리기]
+const LOWER = (tag, t, d) => ({ tag, t, d });
+const S = [];
+let at = 0;
+const scene = (dur, fn) => { S.push({ t0: at, dur, fn }); at += dur; };
+
+// 1. 타이틀 (코스 소개 비행 위)
+scene(5.0, (u, d) => ({ g: 0.25 + u * 0.86, dim: 0.5, blur: 5, zoom: 1.08 - u * 0.012, title: u, }));
+// 2. 준비물 세 가지
+scene(5.5, (u, d) => ({ g: 4.7, dim: 0.62, blur: 10, zoom: 1.08, items: u }));
+// 3. 연결
+scene(4.5, (u, d) => ({ g: 4.7, dim: 0.78, blur: 14, zoom: 1.1, connect: u }));
+// 4. 연습 스윙
+scene(4.5, (u, d) => ({ g: 5.0 + u * 1.0, lower: LOWER('PRACTICE', '연습 스윙', '멈추지 않고 휘두르면 헤드 스피드만'), lu: u, ld: d, zoom: 1.0 + u * 0.01 }));
+// 5. 진짜 스윙 + 비행
+scene(7.5, (u, d) => ({ g: 10.5 + u * 1.32, lower: u < 2.6 ? LOWER('SHOT', '진짜 스윙', '멈췄다가 휘두르면 바로 샷!') : LOWER('FLIGHT', '공 궤적 · 바람 · 지형까지', '높낮이 있는 코스에서 굴러가요'), lu: u < 2.6 ? u : u - 2.6, ld: u < 2.6 ? 2.6 : d - 2.6 }));
+// 6. 샷 데이터
+scene(3.6, (u, d) => ({ g: 20.5 + u * 0.75, zoom: 1 + ease(u / d) * 0.22, ox: 0.86, oy: 0.86, lower: LOWER('DATA', '샷 데이터 그대로', '캐리 · 볼 스피드 · 발사각 · 스핀'), lu: u, ld: d, low: 'left' }));
+// 7. 조준
+scene(5.0, (u, d) => ({ g: 23.6 + u * 1.0, lower: LOWER('AIM', '채를 기울여 조준', '패드까지 걸어갈 필요 없어요'), lu: u, ld: d }));
+// 8. 퍼팅
+scene(7.6, (u, d) => ({ g: u < 2.4 ? 39.0 + u : 44.9 + (u - 2.4) * 1.18, lower: LOWER('PUTT', '퍼팅 가이드', '거리 눈금 · 세기 막대 · 그린 경사'), lu: u, ld: d, flashAt: 2.4 }));
+// 9. 멀리건
+scene(5.6, (u, d) => ({ g: u < 2.6 ? 69.7 + u : 73.6 + (u - 2.6), lower: u < 2.6 ? LOWER('OOPS', 'OB가 나도', '') : LOWER('MULLIGAN', '채 두 번 흔들면 멀리건', '방금 샷은 없던 일로'), lu: u < 2.6 ? u : u - 2.6, ld: u < 2.6 ? 2.6 : d - 2.6, flashAt: 2.6 }));
+// 10. 스코어카드
+scene(3.0, (u, d) => ({ g: 52.9 + u * 0.8, lower: LOWER('SCORE', '스코어카드까지 진짜처럼', ''), lu: u, ld: d, zoom: 1 + u * 0.01 }));
+// 11. 엔딩
+scene(6.3, (u, d) => ({ g: 4.7, dim: 0.72, blur: 16, zoom: 1.12, end: u, outFade: d - u < 1.0 ? 1 - (d - u) : 0 }));
+window.TOTAL = at;
+
+let lastSrc = '';
+async function setBg(g) {
+  const src = `/record/frames/${String(frameOf(g)).padStart(5, '0')}.jpg`;
+  if (src === lastSrc) return;
+  lastSrc = src;
+  const im = $('bg'); im.src = src;
+  try { await im.decode(); } catch (_) {}
+}
+
+window.render = async (t) => {
+  const i = Math.max(0, S.findIndex((s) => t >= s.t0 && t < s.t0 + s.dur));
+  const sc = S[i] || S[S.length - 1], u = t - sc.t0, o = sc.fn(u, sc.dur);
+  await setBg(o.g);
+  const z = o.zoom || 1;
+  $('bg').style.transformOrigin = `${(o.ox ?? 0.5) * 100}% ${(o.oy ?? 0.5) * 100}%`;
+  $('bg').style.transform = `scale(${z})`;
+  $('bg').style.filter = o.blur ? `blur(${o.blur}px)` : 'none';
+  // 장면 전환: 처음 0.25초 검정에서 밝아짐 · 플래시
+  const inFade = i === 0 ? cl(1 - u / 0.8) : cl(1 - u / 0.25);
+  $('shade').style.opacity = Math.max(o.dim || 0, inFade, o.outFade || 0);
+  const fl = o.flashAt != null && u >= o.flashAt ? cl(1 - (u - o.flashAt) / 0.3) * 0.8 : (i > 2 && i < 10 ? cl(1 - u / 0.2) * 0.6 : 0);
+  $('flash').style.opacity = fl;
+
+  // 타이틀
+  const T = o.title;
+  $('title').style.display = T != null ? 'flex' : 'none';
+  if (T != null) {
+    const out = cl((T - 4.3) / 0.6);
+    $('tK').style.opacity = cl((T - 0.5) / 0.4) * (1 - out); $('tK').style.letterSpacing = 12 + (1 - ease((T - 0.5) / 1)) * 20 + 'px';
+    const b = outB((T - 0.9) / 0.7);
+    $('tB').style.opacity = cl((T - 0.9) / 0.3) * (1 - out); $('tB').style.transform = `scale(${0.7 + 0.3 * b})`;
+    $('tS').style.opacity = cl((T - 2.0) / 0.5) * (1 - out); $('tS').style.transform = `translateY(${(1 - ease((T - 2) / 0.6)) * 20}px)`;
+  }
+  // 준비물
+  const I = o.items;
+  $('items').parentElement.style.display = I != null ? 'flex' : 'none';
+  if (I != null) {
+    ['i1', 'i2', 'i3'].forEach((id, k) => {
+      const v = outB((I - 0.3 - k * 0.7) / 0.6);
+      $(id).style.opacity = cl((I - 0.3 - k * 0.7) / 0.25) * fadeIO(I, 5.5, 0.01, 0.4);
+      $(id).style.transform = `translateY(${(1 - v) * 80}px) scale(${0.9 + 0.1 * v})`;
+    });
+    $('plus').style.opacity = cl((I - 2.8) / 0.3) * fadeIO(I, 5.5, 0.01, 0.4);
+    $('plus').style.transform = `scale(${0.6 + 0.4 * outB((I - 2.8) / 0.5)})`;
+  }
+  // 연결
+  const C = o.connect;
+  $('connect').style.display = C != null ? 'flex' : 'none';
+  if (C != null) {
+    const f = fadeIO(C, 4.5, 0.3, 0.4);
+    $('connect').style.opacity = f;
+    $('cPhone').setAttribute('transform', `translate(0 ${(1 - ease(C / 0.8)) * -140})`);
+    const band = cl((C - 0.8) / 0.4);
+    $('cBand1').setAttribute('opacity', band); $('cBand2').setAttribute('opacity', band);
+    [...$('cWave').children].forEach((p, k) => p.setAttribute('opacity', C > 1.4 ? (Math.sin((C - 1.4) * 8 - k * 1.2) * 0.5 + 0.5) : 0));
+    const ok = C > 2.4;
+    $('cDot').setAttribute('fill', ok ? '#2fd27a' : '#ffc83d');
+    $('cCode').textContent = ok ? '연결됨' : '코드 5558';
+    $('cT').style.opacity = cl((C - 0.5) / 0.4); $('cS').style.opacity = cl((C - 1.2) / 0.4);
+  }
+  // 아래 자막
+  const Lw = o.lower;
+  $('lowerL').style.display = Lw ? 'block' : 'none';
+  if (Lw) {
+    $('lTag').textContent = Lw.tag; $('lT').textContent = Lw.t; $('lD').textContent = Lw.d;
+    const a = ease((o.lu - 0.15) / 0.45), out = cl((o.lu - (o.ld - 0.3)) / 0.3);
+    $('lower').style.opacity = cl((o.lu - 0.15) / 0.25) * (1 - out);
+    $('lower').style.transform = `translateX(${(1 - a) * -60}px)`;
+  }
+  // 엔딩
+  const E = o.end;
+  $('end').style.display = E != null ? 'flex' : 'none';
+  if (E != null) {
+    const ch = $('end').children;
+    [...ch].forEach((c, k) => { const v = outB((E - 0.2 - k * 0.35) / 0.6); c.style.opacity = cl((E - 0.2 - k * 0.35) / 0.3); c.style.transform = `translateY(${(1 - v) * 30}px)`; });
+  }
+  // 위아래 영화 띠 (게임 장면에서만)
+  const bars = Lw ? 0 : 0;
+  $('barT').style.height = $('barB').style.height = bars + 'px';
+  return true;
+};
+document.fonts.ready.then(() => (window.__ready = true));
+</script>
+</body>
+</html>

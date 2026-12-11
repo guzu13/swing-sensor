@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>스윙 센서 - 플레이 방법</title>
+<link rel="stylesheet" href="ui.css">
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1d4a31, #0a1a12 70%); color: #fff; font-family: 'Malgun Gothic', system-ui, sans-serif; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1d4a31, #0a1a12 70%); color: #fff; overflow: hidden; }
   .slide { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .45s; pointer-events: none; }
   .slide.on { opacity: 1; transform: none; pointer-events: auto; }
-  .step { font-size: 20px; letter-spacing: 3px; color: #8fe0a8; font-weight: 700; }
-  h1 { margin: 0; font-size: 44px; text-align: center; }
+  .step { font: 800 20px var(--f-num); letter-spacing: 6px; color: var(--gold); }
+  h1 { margin: 0; font: 400 46px/1.15 var(--f-title); letter-spacing: .5px; text-align: center; }
   p { margin: 0; font-size: 20px; opacity: .75; text-align: center; }
   svg { width: min(560px, 80vw); height: auto; filter: drop-shadow(0 10px 30px rgba(0,0,0,.45)); }
   nav { position: fixed; bottom: 24px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; }
   nav i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); }
-  nav i.on { background: #8fe0a8; }
-  a.go { pointer-events: auto; padding: 14px 34px; border-radius: 12px; background: #1f8a4c; color: #fff; text-decoration: none; font-size: 20px; font-weight: 700; }
+  nav i.on { background: var(--green); width: 26px; border-radius: 5px; }
+  nav i { transition: all .3s; }
+  a.go { pointer-events: auto; padding: 14px 38px; border-radius: 14px; background: linear-gradient(180deg, #35d985, #13914c); color: #fff; text-decoration: none; font: 400 22px var(--f-title); letter-spacing: 1px; box-shadow: 0 8px 24px rgba(19,145,76,.5); }
   .hint { position: fixed; top: 18px; right: 22px; font-size: 14px; opacity: .5; }
 </style>
 </head>
@@ -24,7 +26,7 @@
 <div class="hint">화면을 누르면 다음</div>
 
 <section class="slide on">
-  <div class="step">플레이 방법 1</div>
+  <div class="step">STEP 1</div>
   <h1>핸드폰을 연습채에 단단히 묶어요</h1>
   <svg viewBox="0 0 560 300">
     <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
@@ -46,7 +48,7 @@
 </section>
 
 <section class="slide">
-  <div class="step">플레이 방법 2</div>
+  <div class="step">STEP 2</div>
   <h1>패드의 코드를 핸드폰에 입력해요</h1>
   <svg viewBox="0 0 560 300">
     <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
@@ -67,11 +69,11 @@
     <rect x="440" y="156" width="58" height="24" rx="6" fill="#2e7d4f"/>
     <text x="469" y="173" text-anchor="middle" font-size="12" fill="#fff">연결</text>
   </svg>
-  <p>둘 다 같은 와이파이 · 한 번 연결하면 다음부터 자동</p>
+  <p>인터넷만 되면 OK · 한 번 연결하면 다음부터 자동</p>
 </section>
 
 <section class="slide">
-  <div class="step">플레이 방법 3</div>
+  <div class="step">STEP 3</div>
   <h1>어드레스 후 잠깐 멈췄다가 스윙!</h1>
   <svg viewBox="0 0 560 300">
     <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
@@ -88,11 +90,46 @@
     <circle cx="186" cy="38" r="7" fill="#3c3"/>
     <text x="290" y="45" text-anchor="middle" font-size="18" fill="#fff">준비 완료 · 스윙!</text>
   </svg>
-  <p>초록불이 켜지면 스윙 · 공 비행 · 거리 · 방향이 바로 나와요</p>
+  <p>초록불이 켜지면 스윙 · 그냥 휘두르면 연습 스윙으로 헤드 스피드만 보여 줘요</p>
+</section>
+
+<section class="slide">
+  <div class="step">STEP 4</div>
+  <h1>패드까지 안 가도 채로 다 해요</h1>
+  <svg viewBox="0 0 560 300">
+    <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
+    <!-- 조준 -->
+    <g transform="translate(95 150)">
+      <line x1="-70" y1="-12" x2="70" y2="12" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M-50 -48 A60 60 0 0 1 50 -48" fill="none" stroke="#4fd8ff" stroke-width="4" stroke-dasharray="7 6"/>
+      <path d="M44 -58 L54 -46 L40 -42" fill="none" stroke="#4fd8ff" stroke-width="4" stroke-linecap="round"/>
+      <text y="80" text-anchor="middle" font-size="20" fill="#fff" font-weight="800">조준</text>
+      <text y="104" text-anchor="middle" font-size="14" fill="#cfe9d8">채를 가로로 들고 기울이기</text>
+    </g>
+    <!-- 채 고르기 -->
+    <g transform="translate(280 150)">
+      <rect x="-54" y="-70" width="108" height="100" rx="12" fill="rgba(8,22,16,.85)" stroke="rgba(255,255,255,.2)"/>
+      <text x="-38" y="-42" font-size="17" fill="#ffc83d" font-weight="800">7I</text><text x="34" y="-42" text-anchor="end" font-size="14" fill="#fff">132</text>
+      <rect x="-48" y="-30" width="96" height="24" rx="6" fill="rgba(255,200,61,.3)"/>
+      <text x="-38" y="-12" font-size="17" fill="#fff" font-weight="800">9I</text><text x="0" y="-12" font-size="11" fill="#06100b" font-weight="800"><tspan dx="6">추천</tspan></text>
+      <text x="-38" y="16" font-size="17" fill="#fff" font-weight="800">PW</text><text x="34" y="16" text-anchor="end" font-size="14" fill="#fff">104</text>
+      <text y="80" text-anchor="middle" font-size="20" fill="#fff" font-weight="800">채 고르기</text>
+      <text y="104" text-anchor="middle" font-size="14" fill="#cfe9d8">거리 맞춰 추천 · 드라이버는 티샷만</text>
+    </g>
+    <!-- 멀리건 -->
+    <g transform="translate(465 150)">
+      <line x1="0" y1="20" x2="0" y2="-62" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M-26 -58 Q0 -80 26 -58" fill="none" stroke="#ffc83d" stroke-width="4"/>
+      <path d="M-26 -42 Q0 -64 26 -42" fill="none" stroke="#ffc83d" stroke-width="4" opacity=".6"/>
+      <text y="80" text-anchor="middle" font-size="20" fill="#fff" font-weight="800">멀리건</text>
+      <text y="104" text-anchor="middle" font-size="14" fill="#cfe9d8">채를 위로 들고 두 번 흔들기</text>
+    </g>
+  </svg>
+  <p>퍼팅은 거리 눈금 · 세기 막대 · 그린 경사가 보여요</p>
   <a class="go" href="play.html">플레이 시작</a>
 </section>
 
-<nav><i class="on"></i><i></i><i></i></nav>
+<nav><i class="on"></i><i></i><i></i><i></i></nav>
 <script>
   const S = [...document.querySelectorAll('.slide')], D = [...document.querySelectorAll('nav i')];
   let i = 0;

@@ -6,7 +6,7 @@ export const HOLES = [
     fwStart: 35, fwHalf: 17, ob: 46,
     green: [22, 322, 14], pin: [19, 327],
     bunkers: [[17, 206, 7], [-15, 232, 6], [35, 314, 5], [8, 330, 4.5]],
-    water: [], wind: [-1.6, -1.2],
+    water: [], wind: [-1.6, -1.2], slope: [0.010, -0.022],
   },
   {
     no: 2, par: 3, name: '솔바람 2번',
@@ -14,7 +14,7 @@ export const HOLES = [
     fwStart: 118, fwHalf: 13, ob: 40,
     green: [3, 140, 13], pin: [5, 137],
     bunkers: [[-12, 150, 5], [17, 136, 4.5]],
-    water: [[1, 106, 13]], wind: [0.8, 0.9],
+    water: [[1, 106, 13]], wind: [0.8, 0.9], slope: [-0.018, 0.012],
   },
   {
     no: 3, par: 5, name: '솔바람 3번',
@@ -22,7 +22,7 @@ export const HOLES = [
     fwStart: 40, fwHalf: 18, ob: 52,
     green: [-48, 445, 15], pin: [-44, 449],
     bunkers: [[-17, 252, 7], [13, 236, 6], [-33, 431, 5], [-63, 451, 5]],
-    water: [[-4, 340, 13]], wind: [1.2, -0.6],
+    water: [[-4, 340, 13]], wind: [1.2, -0.6], slope: [0.016, 0.014],
   },
 ];
 
@@ -76,4 +76,79 @@ export function bounds(h) {
 // 정해진 씨앗으로 같은 난수 (나무 배치·시험 신호가 매번 같게)
 export function rng(seed) {
   return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ───────── 지형 높낮이 ─────────
+// 부드러운 잡음 (홀마다 다른 씨앗)
+const _vn = {};
+function vnoise(seed) {
+  if (_vn[seed]) return _vn[seed];
+  const r = rng(seed), N = 256, t = new Float32Array(N * N);
+  for (let i = 0; i < t.length; i++) t[i] = r() * 2 - 1;
+  const at = (x, y) => t[((y & 255) << 8) | (x & 255)];
+  return (_vn[seed] = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    return (at(xi, yi) * (1 - u) + at(xi + 1, yi) * u) * (1 - v) + (at(xi, yi + 1) * (1 - u) + at(xi + 1, yi + 1) * u) * v;
+  });
+}
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function heightAt(h, x, z) {
+  const n = vnoise(h.no * 13 + 1);
+  const li = lineInfo(h, x, z);
+  // 큰 굴곡 + 작은 굴곡
+  let y = n(x / 70, z / 70) * 2.2 + n(x / 26 + 40, z / 26) * 0.7;
+  // 페어웨이 쪽은 완만하게, 바깥은 언덕
+  const edge = smooth(h.fwHalf - 4, h.ob + 10, li.d);
+  y = y * (0.45 + edge * 0.9) + smooth(h.ob - 10, h.ob + 30, li.d) * (3 + n(x / 18, z / 18 + 9) * 2.5);
+  // 진행 방향으로 살짝 내리막 (홀 전체 기울기)
+  y += -li.s * 0.006;
+  // 티: 평평하게 살짝 높임
+  const td = Math.max(Math.abs(x - h.tee[0]) - 4, Math.abs(z - h.tee[1]) - 5);
+  if (td < 6) { const base = heightTeeBase(h); y = y + (base + 0.45 - y) * (1 - smooth(0, 6, td)); }
+  // 그린: 한쪽으로 기운 평면 + 작은 굴곡, 둘레는 부드럽게 이어짐
+  const [gx, gz, gr] = h.green;
+  const gd = Math.hypot(x - gx, z - gz);
+  if (gd < gr + 9) {
+    const gb = greenBase(h);
+    const [sx, sz] = h.slope || [0.012, -0.018];
+    const gy = gb + (x - gx) * sx + (z - gz) * sz + n(x / 8 + 7, z / 8) * 0.05;
+    y = y + (gy - y) * (1 - smooth(gr, gr + 9, gd));
+  }
+  // 벙커: 움푹 + 둘레 턱
+  for (const [bx, bz, r] of h.bunkers) {
+    const d = Math.hypot(x - bx, z - bz);
+    if (d < r + 1.6) {
+      if (d < r) y -= 0.55 * Math.sqrt(1 - (d / r) * (d / r)) + 0.05;
+      else y += 0.22 * Math.sin(Math.PI * (d - r) / 1.6);
+    }
+  }
+  // 물: 둑을 따라 내려감
+  for (const [wx, wz, r] of h.water) {
+    const d = Math.hypot(x - wx, z - wz);
+    if (d < r + 6) y = y + (-0.9 - y) * (1 - smooth(r - 1.5, r + 6, d));
+  }
+  return y;
+}
+const _tb = {}, _gb = {};
+function heightTeeBase(h) {
+  if (_tb[h.no] == null) { const n = vnoise(h.no * 13 + 1); _tb[h.no] = n(h.tee[0] / 70, h.tee[1] / 70) * 2.2 * 0.45 + n(h.tee[0] / 26 + 40, h.tee[1] / 26) * 0.7 * 0.45; }
+  return _tb[h.no];
+}
+function greenBase(h) {
+  if (_gb[h.no] == null) {
+    const n = vnoise(h.no * 13 + 1), [gx, gz] = h.green, li = lineInfo(h, gx, gz);
+    _gb[h.no] = (n(gx / 70, gz / 70) * 2.2 + n(gx / 26 + 40, gz / 26) * 0.7) * 0.45 - li.s * 0.006 + 0.3;
+  }
+  return _gb[h.no];
+}
+// 경사 (dh/dx, dh/dz)
+export function gradAt(h, x, z) {
+  const e = 0.25;
+  return [(heightAt(h, x + e, z) - heightAt(h, x - e, z)) / (2 * e), (heightAt(h, x, z + e) - heightAt(h, x, z - e)) / (2 * e)];
+}
+// 물리 계산에 넘기는 땅 정보
+export function ground(h) {
+  return { h: (x, z) => heightAt(h, x, z), grad: (x, z) => gradAt(h, x, z), surf: (x, z) => surfAt(h, x, z) };
 }

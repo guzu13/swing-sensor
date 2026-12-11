@@ -4,24 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>스윙 센서 - 센서</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0f1a14; color: #e8f0ea; font-family: system-ui, sans-serif; text-align: center; }
-  button { width: 260px; padding: 26px; font-size: 22px; border: 0; border-radius: 16px; background: #2e7d4f; color: #fff; }
-  button.on { background: #7a2e2e; }
-  button.small { width: auto; padding: 8px 14px; font-size: 14px; background: #2a4436; }
-  #state { font-size: 18px; }
-  #nums { font: 15px/1.6 ui-monospace, monospace; opacity: .8; white-space: pre; }
-  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c44; margin-right: 6px; vertical-align: middle; }
-  .dot.ok { background: #3c3; }
-  .dot.wait { background: #d9a23a; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; background: radial-gradient(ellipse at 50% 0%, rgba(47,210,122,.25), transparent 60%), #06100b; }
+  button { width: 260px; padding: 24px; font: 400 26px var(--f-title); letter-spacing: 1px; border: 1px solid rgba(255,255,255,.25); border-radius: 18px; background: linear-gradient(180deg, #35d985, #13914c); color: #fff; box-shadow: 0 10px 28px rgba(19,145,76,.45); }
+  button.on { background: linear-gradient(180deg, #ff7b7f, #b3262b); box-shadow: 0 10px 28px rgba(179,38,43,.45); }
+  button.small { width: auto; padding: 9px 16px; font: 700 14px var(--f-body); background: rgba(255,255,255,.1); box-shadow: none; }
+  #state { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  #nums { font: 600 17px/1.5 var(--f-num); opacity: .8; white-space: pre; }
   #pair { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  #code { width: 200px; padding: 14px; font-size: 34px; text-align: center; letter-spacing: 8px; border-radius: 12px; border: 2px solid #2e7d4f; background: #13201a; color: #fff; }
-  .hide { display: none !important; }
+  #code { width: 220px; padding: 14px; font: 800 44px var(--f-num); text-align: center; letter-spacing: 12px; border-radius: 16px; border: 2px solid var(--green); background: rgba(0,0,0,.35); color: var(--gold); outline: none; }
 </style>
 </head>
 <body>
   <div id="pair">
-    <div style="font-size:18px">패드 화면의 연결 코드</div>
+    <div class="num" style="font-weight:800;letter-spacing:6px;color:var(--gold)">SENSOR</div><div style="font-size:18px;font-weight:700">패드 화면의 센서 코드</div>
     <input id="code" inputmode="numeric" maxlength="4" autocomplete="off">
     <button id="go">연결</button>
   </div>

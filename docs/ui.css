@@ -1,0 +1,31 @@
+/* 스윙 센서 공통 디자인: 글꼴 · 색 · 패널 */
+@import url('fonts/pretendard.css');
+@import url('fonts/bhs.css');
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-display: swap; src: url(fonts/barlow-condensed-latin-800-normal.woff2) format('woff2'); }
+
+:root {
+  --f-body: 'Pretendard Variable', 'Malgun Gothic', system-ui, sans-serif;
+  --f-title: 'Black Han Sans', 'Pretendard Variable', sans-serif;
+  --f-num: 'Barlow Condensed', 'Pretendard Variable', sans-serif;
+  --green: #2fd27a; --green-d: #13914c; --gold: #ffc83d; --cyan: #4fd8ff; --red: #ff5a5f; --sand: #f3dca0;
+  --ink: #f4f8f6; --ink2: rgba(244, 248, 246, .62);
+  --panel: linear-gradient(180deg, rgba(16, 30, 40, .88), rgba(7, 15, 22, .9));
+  --line: rgba(255, 255, 255, .13);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; color: var(--ink); font-family: var(--f-body); -webkit-font-smoothing: antialiased; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; letter-spacing: .5px; }
+.ttl { font-family: var(--f-title); font-weight: 400; letter-spacing: .5px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255, 255, 255, .1); }
+.btn { font-family: var(--f-body); font-weight: 700; color: #fff; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); border-radius: 12px; padding: 10px 16px; font-size: 16px; cursor: pointer; transition: transform .1s, background .2s; }
+.btn:active { transform: scale(.96); background: rgba(255, 255, 255, .25); }
+.btn.primary { background: linear-gradient(180deg, #35d985, #13914c); border-color: rgba(255,255,255,.25); box-shadow: 0 6px 18px rgba(19,145,76,.45); }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: var(--red); display: inline-block; flex: none; box-shadow: 0 0 0 3px rgba(255, 90, 95, .2); }
+.dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(47, 210, 122, .25), 0 0 14px rgba(47, 210, 122, .8); animation: pulse 1.2s infinite; }
+.dot.wait { background: var(--gold); box-shadow: 0 0 0 3px rgba(255, 200, 61, .22); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(47, 210, 122, 0), 0 0 18px rgba(47, 210, 122, .9); } }
+.hide { display: none !important; }

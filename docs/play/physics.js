@@ -78,64 +78,83 @@ export const SURF = {
 export const LIE_FACTOR = { tee: 1, fairway: 1, fringe: 0.97, green: 1, rough: 0.88, bunker: 0.72, ob: 1, water: 1 };
 
 // 전체 시뮬레이션: 매 프레임 상태를 기록한 경로를 돌려준다
-// surfAt(x,z) → 바닥 이름
-export function simulate(start, l, wind, surfAt, dt = 1 / 120) {
+// gr = { h(x,z) 높이, grad(x,z) 경사, surf(x,z) 바닥 }
+const SPIN_STOP = 0.9;
+export function simulate(start, l, wind, gr, dt = 1 / 120) {
   const st = { p: [...start], v: [...l.v], spin: l.spin, tilt: l.tilt };
   const path = [];
-  let t = 0, carry = null, apex = 0, phase = 'air', landed = null;
+  let t = 0, carry = null, apex = start[1], phase = 'air', landed = null;
   while (t < 30) {
     if (phase === 'air') {
       stepAir(st, dt, wind);
       apex = Math.max(apex, st.p[1]);
-      if (st.p[1] <= 0) {
-        st.p[1] = 0;
-        const s = surfAt(st.p[0], st.p[2]);
+      const gh = gr.h(st.p[0], st.p[2]);
+      if (st.p[1] <= gh && st.v[1] < 0) {
+        st.p[1] = gh;
+        const s = gr.surf(st.p[0], st.p[2]);
         if (carry === null) { carry = [st.p[0], st.p[2]]; landed = s; }
         if (s === 'water') { path.push({ t, p: [...st.p], ev: 'water' }); return finish('water'); }
         const S = SURF[s];
-        st.v[1] = -st.v[1] * S.e;
-        const bf = S.bf * (1 - Math.min(0.55, st.spin / 14000));   // 백스핀이 많으면 덜 구른다
-        st.v[0] *= bf; st.v[2] *= bf;
+        // 경사면 법선 기준으로 튐
+        const [gx, gz] = gr.grad(st.p[0], st.p[2]);
+        const nl = Math.hypot(gx, 1, gz), n = [-gx / nl, 1 / nl, -gz / nl];
+        const vn = st.v[0] * n[0] + st.v[1] * n[1] + st.v[2] * n[2];
+        const vt = [st.v[0] - vn * n[0], st.v[1] - vn * n[1], st.v[2] - vn * n[2]];
+        const bf = S.bf * (1 - Math.min(0.55, st.spin / 14000));      // 백스핀이 많으면 덜 구른다
+        st.v = [vt[0] * bf - vn * S.e * n[0], vt[1] * bf - vn * S.e * n[1], vt[2] * bf - vn * S.e * n[2]];
         st.spin *= 0.5;
-        if (st.v[1] < 0.8) { st.v[1] = 0; phase = 'roll'; }
+        if (-vn * S.e < 0.9) phase = 'roll';
       }
     } else {
-      const s = surfAt(st.p[0], st.p[2]);
-      if (s === 'water') { path.push({ t, p: [...st.p], ev: 'water' }); return finish('water'); }
-      const sp = Math.hypot(st.v[0], st.v[2]);
-      const ns = Math.max(0, sp - SURF[s].roll * dt);
-      if (ns <= 0.02) { path.push({ t, p: [...st.p] }); return finish(s); }
-      st.v[0] *= ns / sp; st.v[2] *= ns / sp;
-      st.p[0] += st.v[0] * dt; st.p[2] += st.v[2] * dt;
+      if (rollStep(st.p, st.v, dt, gr)) { path.push({ t, p: [...st.p] }); return finish(gr.surf(st.p[0], st.p[2])); }
+      if (gr.surf(st.p[0], st.p[2]) === 'water') { path.push({ t, p: [...st.p], ev: 'water' }); return finish('water'); }
     }
     path.push({ t, p: [...st.p] });
     t += dt;
   }
-  return finish(surfAt(st.p[0], st.p[2]));
+  return finish(gr.surf(st.p[0], st.p[2]));
 
   function finish(rest) {
     const c = carry || [st.p[0], st.p[2]];
-    return { path, rest, end: [st.p[0], 0, st.p[2]], carryPt: c, landed, apex,
+    return { path, rest, end: [st.p[0], st.p[1], st.p[2]], carryPt: c, landed, apex: apex - start[1],
       carry: Math.hypot(c[0] - start[0], c[1] - start[2]),
       total: Math.hypot(st.p[0] - start[0], st.p[2] - start[2]) };
   }
 }
 
-// 퍼팅: 헤드 속도 → 굴러가는 거리. 컵 반경 안을 느리게 지나면 들어감
-export function simulatePutt(start, headSpeed, dirRad, hole, surfAt, dt = 1 / 120) {
-  let v = headSpeed * 1.5;
-  const dx = Math.sin(dirRad), dz = Math.cos(dirRad);
+// 땅 위에서 한 걸음 구르기: 경사로 미끄러짐 + 바닥 마찰. 멈추면 true
+function rollStep(p, v, dt, gr) {
+  const s = gr.surf(p[0], p[2]);
+  const roll = SURF[s] ? SURF[s].roll : 3;
+  const [gx, gz] = gr.grad(p[0], p[2]);
+  let vx = v[0] - G * gx * dt * 0.71, vz = v[2] - G * gz * dt * 0.71;     // 구르는 공은 5/7
+  const sp = Math.hypot(vx, vz);
+  const slopeAcc = G * Math.hypot(gx, gz) * 0.71;
+  if (sp < 0.03 && slopeAcc < roll * SPIN_STOP) { v[0] = v[1] = v[2] = 0; p[1] = gr.h(p[0], p[2]); return true; }
+  const ns = Math.max(0, sp - roll * dt);
+  vx *= ns / (sp || 1); vz *= ns / (sp || 1);
+  v[0] = vx; v[1] = 0; v[2] = vz;
+  p[0] += vx * dt; p[2] += vz * dt; p[1] = gr.h(p[0], p[2]);
+  return false;
+}
+
+// 퍼팅: 헤드 속도 → 굴러가는 거리 (경사로 휨). 컵 반경 안을 느리게 지나면 들어감
+export function simulatePutt(start, headSpeed, dirRad, hole, gr, dt = 1 / 120) {
+  const v = [Math.sin(dirRad) * headSpeed * 1.5, 0, Math.cos(dirRad) * headSpeed * 1.5];
   const p = [...start];
   const path = [];
   let t = 0;
-  while (v > 0.01 && t < 20) {
-    const s = surfAt(p[0], p[2]);
-    v = Math.max(0, v - SURF[s === 'green' ? 'green' : s].roll * dt);
-    p[0] += dx * v * dt; p[2] += dz * v * dt;
+  while (t < 25) {
+    const stop = rollStep(p, v, dt, gr);
     path.push({ t, p: [...p] });
     const d = Math.hypot(p[0] - hole[0], p[2] - hole[2]);
-    if (d < 0.06 && v < 1.6) { path.push({ t: t + dt, p: [hole[0], -0.05, hole[2]], ev: 'cup' }); return { path, holed: true, end: [hole[0], 0, hole[2]], rest: 'green' }; }
+    if (d < 0.06 && Math.hypot(v[0], v[2]) < 1.6) {
+      path.push({ t: t + dt, p: [hole[0], gr.h(hole[0], hole[2]) - 0.08, hole[2]], ev: 'cup' });
+      return { path, holed: true, end: [hole[0], gr.h(hole[0], hole[2]), hole[2]], rest: 'green' };
+    }
+    if (stop) break;
+    if (gr.surf(p[0], p[2]) === 'water') return { path, holed: false, end: [...p], rest: 'water' };
     t += dt;
   }
-  return { path, holed: false, end: [p[0], 0, p[2]], rest: surfAt(p[0], p[2]) };
+  return { path, holed: false, end: [...p], rest: gr.surf(p[0], p[2]) };
 }
