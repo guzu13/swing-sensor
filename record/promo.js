@@ -4,6 +4,7 @@ const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { mixSfx } = require('./sfxmix.js');
 
 const H = +(process.argv[2] || 0);
 const ROOT = path.join(__dirname, '..');
@@ -28,7 +29,12 @@ const edge = spawn(EDGE, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws, seq = 0; const wait = new Map();
-const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+// 응답이 15초 넘게 없으면 실패로 보고 다시 시도한다 (창이 가려져 멈추는 경우)
+const send = (method, params = {}) => new Promise((res, rej) => {
+  const id = ++seq; wait.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params }));
+  setTimeout(() => { if (wait.has(id)) { wait.delete(id); rej(new Error('timeout ' + method)); } }, 15000);
+});
+async function retry(fn) { for (let k = 0; ; k++) { try { return await fn(); } catch (e) { if (k >= 4) throw e; console.log('  다시 시도', e.message); await sleep(500); } } }
 async function evalJs(expr) {
   const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400));
@@ -52,17 +58,34 @@ async function evalJs(expr) {
   const n = Math.round(total * FPS);
   console.log('길이', total.toFixed(1), '초 ·', n, '장');
   for (let f = 0; f < n; f++) {
-    await evalJs(`render(${f / FPS})`);
-    const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 93, clip: { x: 0, y: 0, width: W, height: FH, scale: 1 } });
+    const r = await retry(async () => { await evalJs(`render(${f / FPS})`); return send('Page.captureScreenshot', { format: 'jpeg', quality: 93, clip: { x: 0, y: 0, width: W, height: FH, scale: 1 } }); });
     fs.writeFileSync(path.join(FR, String(f).padStart(5, '0') + '.jpg'), Buffer.from(r.data, 'base64'));
     if (f % 300 === 0) console.log(' ', (f / FPS).toFixed(0), '초');
   }
+  // 효과음: 게임이 흘러가는 장면에서 그 시각의 소리를 놓는다 (장면이 막 시작될 때 직전 0.6초 안의 소리는 앞당겨 넣음)
+  const { log } = JSON.parse(fs.readFileSync(path.join(__dirname, 'sfx-log.json'), 'utf8'));
+  const sfx = [];
+  let prev = null;
+  for (let t = 0; t < total; t += 1 / 240) {
+    const cur = await evalJs(`gAt(${t})`);
+    if (prev && prev.i === cur.i && cur.g > prev.g && cur.g - prev.g < 0.05) {
+      for (const e of log) if (e.t > prev.g && e.t <= cur.g) sfx.push({ ...e, t });
+    } else if (!prev || cur.g !== prev.g) {
+      for (const e of log) if (e.name === 'crowd' && e.t > cur.g - 0.6 && e.t <= cur.g) sfx.push({ ...e, t, skip: cur.g - e.t });
+    }
+    prev = cur;
+  }
+  console.log('효과음', sfx.length, '개');
   edge.kill(); web.close();
 
   const wav = path.join(__dirname, 'promo-music.wav');
   execFileSync('node', [path.join(__dirname, 'music.js'), String(total), wav], { stdio: 'inherit' });
+  const sfxWav = path.join(__dirname, 'promo-sfx.wav');
+  await mixSfx(sfx, total, sfxWav, 0.9);
+  const mixWav = path.join(__dirname, 'promo-mix.wav');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-i', sfxWav, '-filter_complex', '[0]volume=0.6[m];[1]volume=1.0[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.95', mixWav], { stdio: 'inherit' });
   const out = path.join(OUT, 'promo.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FR, '%05d.jpg'), '-i', wav,
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FR, '%05d.jpg'), '-i', mixWav,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
   console.log('완료', out);
   process.exit(0);

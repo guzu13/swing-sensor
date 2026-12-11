@@ -4,6 +4,7 @@ import { HOLES, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, b
 import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js';
 import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js';
 import { createView } from './scene.js';
+import { createSfx } from './sfx.js';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -18,6 +19,8 @@ const D2R = Math.PI / 180;
 const view = createView($('c'), RECORD);
 const det = new SwingDetector();
 const rand = rng(2026);
+const sfx = createSfx({ clock: () => now, record: RECORD });
+window.__sfx = sfx;
 
 // ── 게임 시간 · 예약 ──
 let now = 0;
@@ -49,6 +52,7 @@ function onSample(s) {
   if (G.mode !== 'address') return;
   for (const ev of evs) {
     if (ev.type === 'ready') setStatus('ok', isPutt() ? '준비 완료 · 퍼팅하세요' : '준비 완료 · 스윙!');
+    if (ev.type === 'down') sfx.play('whoosh', { speed: 40 });
     if (ev.type === 'impact') { G.swingT = now; shoot(swingToShot(ev)); }
     if (ev.type === 'practice') {
       const head = ev.peak * D2R * clubById(G.club).R;
@@ -83,6 +87,17 @@ if (!DEMO) {
   $('codeBox').classList.add('hide');
   $('tag').textContent = RECORD ? '' : '시험 신호로 플레이';
 }
+// 소리 버튼: 브라우저는 화면을 한 번 눌러야 소리가 난다
+function sndBtn() {
+  const b = $('snd');
+  if (RECORD) { b.classList.add('hide'); return; }
+  const need = !sfx.muted && sfx.locked;
+  b.className = 'hud btn panel' + (need ? ' need' : '');
+  b.innerHTML = sfx.muted ? '🔇' : need ? '🔈<small>눌러서 소리 켜기</small>' : '🔊';
+}
+$('snd').onclick = () => { if (sfx.locked && !sfx.muted) sfx.unlock(); else sfx.setMuted(!sfx.muted); sfx.warm(); sndBtn(); };
+sfx.onChange(() => { sndBtn(); sfx.warm(); });
+sndBtn();
 if (TEST) { $('testBtn').classList.remove('hide'); $('tag').textContent = '시험 스윙 버튼 사용 중'; }
 
 // ── 홀 시작 ──
@@ -90,6 +105,7 @@ let mapBase = null;
 function startHole(i) {
   G.hi = i; G.h = HOLES[i]; G.gr = ground(G.h);
   mapBase = view.buildHole(G.h);
+  document.querySelector('#mapBox .lbl').textContent = G.h.osm ? '코스 · © OpenStreetMap' : '코스';
   G.ball = [G.h.tee[0], gy(G.h.tee[0], G.h.tee[1]), G.h.tee[1]];
   G.strokes = 0; G.lie = 'tee'; G.shots = []; G.snap = null;
   view.setBall(G.ball); view.clearTrail(false);
@@ -192,6 +208,7 @@ function shoot(sh) {
   view.clearTrail(true);
   const c = clubById(G.club);
   const head = sh.omega * c.R;
+  sfx.play('hit', { kind: clubKind(G.club), speed: isPutt() ? Math.round(head * 2) / 2 : Math.round(head / 5) * 5 });
   if (isPutt()) {
     const dir = G.aim + sh.dirDeg * 0.12 * D2R;
     G.res = simulatePutt(G.ball, head, dir, pin3(), G.gr);
@@ -209,6 +226,19 @@ function shoot(sh) {
     $('pipT').textContent = `${head.toFixed(1)} m/s · ${faceText(sh.curveDeg)}`;
   }
   G.shots.push({ from: [...G.ball], path: G.res.path.filter((_, i) => i % 6 === 0).map((p) => p.p) });
+  // 갤러리는 공이 처음 땅에 닿을 때 반응한다
+  if (!isPutt()) {
+    const res = G.res, land = res.path.find((q) => q.t > 0.4 && q.p[1] <= gy(q.p[0], q.p[2]) + 0.12);
+    after(land ? land.t : 2, () => { if (G.res === res) shotCrowd(res); });
+  }
+}
+// 샷 결과 → 갤러리 소리
+function shotCrowd(r) {
+  if (r.holed) return;                                           // 홀아웃에서 따로
+  if (r.rest === 'ob' || r.rest === 'water') return sfx.play('crowd', { type: 'groan' });
+  if (r.rest === 'green') return sfx.play('crowd', { type: distTo(r.end, pin3()) < 3 ? 'cheer' : 'clap' });
+  if (r.rest === 'fairway' && G.prevLie === 'tee') return sfx.play('crowd', { type: 'clap' });
+  if (r.rest === 'bunker') return sfx.play('crowd', { type: 'aww' });
 }
 
 function flightStep(dt) {
@@ -256,6 +286,7 @@ function landed() {
       return;
     }
     const tot = Math.round(r.total);
+    if (G.shotInfo.putt && remain() < 1.5 && G.shotInfo.want > 1.5) sfx.play('crowd', { type: 'aww' });
     if (G.shotInfo.putt) banner('', `남은 거리 ${remain().toFixed(1)}m`);
     else if (G.lie === 'green') banner('온 그린', `홀까지 ${remain().toFixed(1)}m`, { color: 'green', pre: 'ON THE GREEN' });
     else if (G.prevLie === 'tee' && G.lie === 'fairway') banner('나이스 샷', `${tot}m · 페어웨이`, { color: 'green', pre: 'FAIRWAY' });
@@ -276,6 +307,7 @@ function mulligan() {
   view.clearTrail(false); view.setBall(G.ball);
   $('shotBox').classList.add('off');
   banner('멀리건', '한 번 더!', { color: 'blue', pre: 'MULLIGAN' });
+  sfx.play('rewind');
   after(1.6, hideBanner);
   G.mode = 'wait';
   after(0.4, toAddress);
@@ -290,6 +322,8 @@ function holeOut(gimme) {
   $('puttBar').classList.add('hide'); view.setPuttGuide(null, 0, 0, false); view.showSlope(false);
   const name = SCORE_NAME[d] || (d > 0 ? `+${d}` : `${d}`);
   const color = d < 0 ? 'gold' : d === 0 ? 'green' : '';
+  if (!gimme) sfx.play('cup');
+  sfx.play('crowd', { type: d < 0 ? 'cheer' : d === 0 ? 'clap' : 'polite' }, gimme ? 0 : 0.3);
   after(gimme ? 0 : 0.25, () => banner(name + (d < 0 ? '!' : ''), `${G.strokes}타 · ${G.h.no}번 홀`, { color, pre: d < 0 ? 'GREAT' : d === 0 ? 'NICE' : '' }));
   after(2.8, () => { hideBanner(); showCard(true); });
   after(6.6, () => {
@@ -642,7 +676,7 @@ function step(dt) {
 }
 
 await view.ready;
-startHole(0);
+startHole(Math.max(0, Math.min(HOLES.length - 1, (+params.get('hole') || 1) - 1)));   // ?hole=4 로 바로 그 홀부터
 window.__ready = true;
 window.__g = { G, det, view, cam };
 if (RECORD) {

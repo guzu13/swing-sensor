@@ -145,6 +145,8 @@ scene(3.0, (u, d) => ({ g: 52.9 + u * 0.8, lower: LOWER('SCORE', '스코어카�
 // 11. 엔딩
 scene(6.3, (u, d) => ({ g: 4.7, dim: 0.72, blur: 16, zoom: 1.12, end: u, outFade: d - u < 1.0 ? 1 - (d - u) : 0 }));
 window.TOTAL = at;
+// 영상 시각 t 의 게임 시각 (효과음 자리 잡기용)
+window.gAt = (t) => { const i = Math.max(0, S.findIndex((s) => t >= s.t0 && t < s.t0 + s.dur)); const sc = S[i] || S[S.length - 1]; return { g: sc.fn(t - sc.t0, sc.dur).g, i }; };
 
 let lastSrc = '';
 async function setBg(g) {

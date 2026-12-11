@@ -1,4 +1,5 @@
-// 코스 자료와 바닥 판정. 좌표: x 오른쪽, z 앞, 단위 m.
+// 코스 자료와 바닥 판정. 좌표: z 앞, 단위 m (화면에서 +x 는 왼쪽).
+import { OSM_HOLES } from './osm-holes.js';
 export const HOLES = [
   {
     no: 1, par: 4, name: '솔바람 1번',
@@ -24,6 +25,7 @@ export const HOLES = [
     bunkers: [[-17, 252, 7], [13, 236, 6], [-33, 431, 5], [-63, 451, 5]],
     water: [[-4, 340, 13]], wind: [1.2, -0.6], slope: [0.016, 0.014],
   },
+  ...OSM_HOLES,      // 실제 골프장 (오픈스트리트맵)
 ];
 
 // 중심선까지 거리(d), 중심선을 따라 간 거리(s), 오른쪽 + / 왼쪽 - (side)
@@ -52,15 +54,37 @@ export function linePoint(h, s) {
 }
 export function holeLength(h) { return Math.round(lineLength(h) + Math.hypot(h.pin[0] - h.line[h.line.length - 1][0], h.pin[1] - h.line[h.line.length - 1][1])); }
 
+// ── 모양: 원 [x, z, r] 또는 다각형 { pts: [[x, z], ...] } ──
+// 부호 있는 거리: 안쪽이면 음수 (원은 중심거리 - 반지름)
+export function sd(shape, x, z) {
+  if (Array.isArray(shape)) return Math.hypot(x - shape[0], z - shape[1]) - shape[2];
+  const P = shape.pts;
+  if (shape.bb && (x < shape.bb[0] - 40 || x > shape.bb[2] + 40 || z < shape.bb[1] - 40 || z > shape.bb[3] + 40)) return 40;
+  let d = 1e9, inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [ax, az] = P[j], [bx, bz] = P[i];
+    if ((bz > z) !== (az > z) && x < (ax - bx) * (z - bz) / (az - bz) + bx) inside = !inside;
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u));
+  }
+  return inside ? -d : d;
+}
+const minSd = (list, x, z) => { let m = 1e9; for (const s of list) m = Math.min(m, sd(s, x, z)); return m; };
+export const greenSd = (h, x, z) => sd(h.greenPoly || h.green, x, z);
+export const bunkerSd = (h, x, z) => minSd(h.bunkers, x, z);
+export const waterSd = (h, x, z) => minSd(h.water, x, z);
+
 export function surfAt(h, x, z) {
   if (Math.abs(x - h.tee[0]) < 4 && z > h.tee[1] - 5 && z < h.tee[1] + 5) return 'tee';
-  const gd = Math.hypot(x - h.green[0], z - h.green[1]);
-  if (gd < h.green[2]) return 'green';
-  for (const [bx, bz, r] of h.bunkers) if (Math.hypot(x - bx, z - bz) < r) return 'bunker';
-  for (const [wx, wz, r] of h.water) if (Math.hypot(x - wx, z - wz) < r) return 'water';
-  if (gd < h.green[2] + 2.5) return 'fringe';
+  const gd = greenSd(h, x, z);
+  if (gd < 0) return 'green';
+  if (bunkerSd(h, x, z) < 0) return 'bunker';
+  if (waterSd(h, x, z) < 0) return 'water';
+  if (gd < 2.5) return 'fringe';
   const li = lineInfo(h, x, z);
   if (li.d > h.ob || z < -15) return 'ob';
+  if (h.fairways) return minSd(h.fairways, x, z) < 0 ? 'fairway' : 'rough';
   if (li.d < h.fwHalf && li.s > h.fwStart) return 'fairway';
   return 'rough';
 }
@@ -94,52 +118,63 @@ function vnoise(seed) {
 }
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function heightAt(h, x, z) {
+export function heightAt(h, x, z, noWater) {
   const n = vnoise(h.no * 13 + 1);
   const li = lineInfo(h, x, z);
   // 큰 굴곡 + 작은 굴곡
-  let y = n(x / 70, z / 70) * 2.2 + n(x / 26 + 40, z / 26) * 0.7;
+  const A = h.osm ? 0.45 : 1;          // 실제 코스: 굴곡을 덜 (물이 보이게)
+  let y = (n(x / 70, z / 70) * 2.2 + n(x / 26 + 40, z / 26) * 0.7) * A;
   // 페어웨이 쪽은 완만하게, 바깥은 언덕
   const edge = smooth(h.fwHalf - 4, h.ob + 10, li.d);
   y = y * (0.45 + edge * 0.9) + smooth(h.ob - 10, h.ob + 30, li.d) * (3 + n(x / 18, z / 18 + 9) * 2.5);
   // 진행 방향으로 살짝 내리막 (홀 전체 기울기)
-  y += -li.s * 0.006;
+  if (!h.osm) y += -li.s * 0.006;
   // 티: 평평하게 살짝 높임
   const td = Math.max(Math.abs(x - h.tee[0]) - 4, Math.abs(z - h.tee[1]) - 5);
   if (td < 6) { const base = heightTeeBase(h); y = y + (base + 0.45 - y) * (1 - smooth(0, 6, td)); }
   // 그린: 한쪽으로 기운 평면 + 작은 굴곡, 둘레는 부드럽게 이어짐
-  const [gx, gz, gr] = h.green;
-  const gd = Math.hypot(x - gx, z - gz);
-  if (gd < gr + 9) {
+  const [gx, gz] = h.green;
+  const gd = greenSd(h, x, z);
+  if (gd < 9) {
     const gb = greenBase(h);
     const [sx, sz] = h.slope || [0.012, -0.018];
     const gy = gb + (x - gx) * sx + (z - gz) * sz + n(x / 8 + 7, z / 8) * 0.05;
-    y = y + (gy - y) * (1 - smooth(gr, gr + 9, gd));
+    y = y + (gy - y) * (1 - smooth(0, 9, gd));
   }
   // 벙커: 움푹 + 둘레 턱
-  for (const [bx, bz, r] of h.bunkers) {
-    const d = Math.hypot(x - bx, z - bz);
-    if (d < r + 1.6) {
+  for (const b of h.bunkers) {
+    const e = sd(b, x, z);
+    if (e < 1.6) {
+      if (!Array.isArray(b)) { if (e < 0) y -= 0.55 * Math.sqrt(1 - Math.pow(1 - Math.min(1, -e / 2.5), 2)) + 0.05; else y += 0.22 * Math.sin(Math.PI * e / 1.6); continue; }
+      const r = b[2], d = e + r;
       if (d < r) y -= 0.55 * Math.sqrt(1 - (d / r) * (d / r)) + 0.05;
       else y += 0.22 * Math.sin(Math.PI * (d - r) / 1.6);
     }
   }
   // 물: 둑을 따라 내려감
-  for (const [wx, wz, r] of h.water) {
-    const d = Math.hypot(x - wx, z - wz);
-    if (d < r + 6) y = y + (-0.9 - y) * (1 - smooth(r - 1.5, r + 6, d));
+  if (noWater) return y;
+  for (const w of h.water) {
+    const e = sd(w, x, z);
+    if (e < 6) y = y + (waterBed(h, w) - y) * (1 - smooth(-1.5, 6, e));
   }
   return y;
 }
+// 물 바닥 높이: 원은 -0.9 고정, 다각형(실제 코스)은 둘레 땅 높이보다 0.8m 아래
+export function waterBed(h, w) {
+  if (Array.isArray(w)) return -0.9;
+  if (w.bed == null) { let m = 1e9; for (const [x, z] of w.pts) m = Math.min(m, heightAt(h, x, z, true)); w.bed = m - 0.8; }
+  return w.bed;
+}
+export const waterLevel = (h, w) => waterBed(h, w) + 0.45;
 const _tb = {}, _gb = {};
 function heightTeeBase(h) {
-  if (_tb[h.no] == null) { const n = vnoise(h.no * 13 + 1); _tb[h.no] = n(h.tee[0] / 70, h.tee[1] / 70) * 2.2 * 0.45 + n(h.tee[0] / 26 + 40, h.tee[1] / 26) * 0.7 * 0.45; }
+  if (_tb[h.no] == null) { const n = vnoise(h.no * 13 + 1); _tb[h.no] = (n(h.tee[0] / 70, h.tee[1] / 70) * 2.2 * 0.45 + n(h.tee[0] / 26 + 40, h.tee[1] / 26) * 0.7 * 0.45) * (h.osm ? 0.45 : 1); }
   return _tb[h.no];
 }
 function greenBase(h) {
   if (_gb[h.no] == null) {
     const n = vnoise(h.no * 13 + 1), [gx, gz] = h.green, li = lineInfo(h, gx, gz);
-    _gb[h.no] = (n(gx / 70, gz / 70) * 2.2 + n(gx / 26 + 40, gz / 26) * 0.7) * 0.45 - li.s * 0.006 + 0.3;
+    _gb[h.no] = (n(gx / 70, gz / 70) * 2.2 + n(gx / 26 + 40, gz / 26) * 0.7) * 0.45 * (h.osm ? 0.45 : 1) - (h.osm ? 0 : li.s * 0.006) + 0.3;
   }
   return _gb[h.no];
 }

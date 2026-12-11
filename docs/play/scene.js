@@ -1,7 +1,7 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng, heightAt, gradAt } from './course.js';
+import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd, waterLevel } from './course.js';
 
 const COL = {
   tee: [104, 160, 70], fairway: [98, 158, 60], fairway2: [86, 144, 52], rough: [66, 112, 40], rough2: [60, 104, 36],
@@ -267,11 +267,11 @@ export function createView(canvas, record) {
         if (i % 2 === 0 && j % 2 === 0) { const [ggx, ggz] = gradAt(h, x, z); shadeK = 1 + (ggx * -0.45 + ggz * -0.6) * 0.9; }
         k *= shadeK;
         if (s === 'bunker') {   // 벙커 가장자리 그늘
-          let m = -9; for (const [bx, bz, r] of h.bunkers) m = Math.max(m, r - Math.hypot(x - bx, z - bz));
+          const m = -bunkerSd(h, x, z);
           k *= (0.80 + 0.2 * Math.min(1, m / 1.4)) * (0.96 + 0.05 * Math.sin((x * 0.6 + z * 0.8) * 5.5 + blot(x / 3, z / 3) * 3));
         }
         if (s === 'water') {
-          let m = -9; for (const [wx, wz, r] of h.water) m = Math.max(m, r - Math.hypot(x - wx, z - wz));
+          const m = -waterSd(h, x, z);
           k *= 0.75 + 0.25 * Math.min(1, m / 3);
         }
         const p = (j * W + i) * 4;
@@ -294,9 +294,17 @@ export function createView(canvas, record) {
     outer.receiveShadow = true; hole.add(outer);
 
     // 물: 하늘을 비추는 수면
-    for (const [wx, wz, r] of h.water) {
-      const w = new THREE.Mesh(new THREE.CircleGeometry(r + 2.5, 64), new THREE.MeshStandardMaterial({ color: 0x1d4a66, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }));
-      w.rotation.x = -Math.PI / 2; w.position.set(wx, -0.45, wz); hole.add(w);
+    // 먼 바닥판은 물보다 아래로 (실제 코스는 물이 낮을 수 있음)
+    far.position.y = Math.min(-2.5, ...h.water.map((wa) => waterLevel(h, wa) - 1.5));
+    for (const wa of h.water) {
+      const wm = Array.isArray(wa) ? new THREE.MeshStandardMaterial({ color: 0x1d4a66, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }) : new THREE.MeshStandardMaterial({ color: 0x1f5f8a, roughness: 0.1, metalness: 0.35, envMapIntensity: 1.1 });
+      let w;
+      if (Array.isArray(wa)) { w = new THREE.Mesh(new THREE.CircleGeometry(wa[2] + 2.5, 64), wm); w.position.set(wa[0], -0.45, wa[1]); }
+      else {   // 실제 코스 물: 모양 그대로
+        const sh = new THREE.Shape(wa.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+        w = new THREE.Mesh(new THREE.ShapeGeometry(sh), wm); w.position.y = waterLevel(h, wa);
+      }
+      w.rotation.x = -Math.PI / 2; hole.add(w);
     }
 
     // 나무: OB 선 바깥 숲 띠 + 먼 숲
@@ -312,6 +320,7 @@ export function createView(canvas, record) {
       if (near < 2 || z < -12) continue;
       if (near > 40 && tr() > 0.35) continue;          // 먼 곳은 듬성듬성
       if (Math.hypot(x - h.pin[0], z - h.pin[1]) < h.green[2] + 18) continue;
+      if (h.water.length && waterSd(h, x, z) < 4) continue;        // 물 위엔 나무 없음
       const k = kinds[Math.floor(tr() * (near < 20 ? 4 : 2.6))];
       place[k].push([x, z, 0.75 + tr() * 0.6, tr() * Math.PI * 2]); n++;
     }
@@ -319,7 +328,7 @@ export function createView(canvas, record) {
     for (let i = 0; i < 4000 && place.bush_a.length < 120; i++) {
       const x = b.x0 + tr() * (b.x1 - b.x0), z = b.z0 + tr() * (b.z1 - b.z0);
       const li = lineInfo(h, x, z);
-      if (li.d > h.ob - 8 && li.d < h.ob + 2 && z > 10) place.bush_a.push([x, z, 0.7 + tr() * 0.8, tr() * 6.3]);
+      if (li.d > h.ob - 8 && li.d < h.ob + 2 && z > 10 && !(h.water.length && waterSd(h, x, z) < 3)) place.bush_a.push([x, z, 0.7 + tr() * 0.8, tr() * 6.3]);
     }
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     for (const [name, list] of Object.entries(place)) {
@@ -360,18 +369,43 @@ export function createView(canvas, record) {
       m.position.set(h.tee[0] + sx, heightAt(h, h.tee[0] + sx, h.tee[1] + 1.2) + 0.1, h.tee[1] + 1.2); m.castShadow = true; hole.add(m);
     }
 
-    // 깃발 + 컵
+    // 깃발 + 컵 (흰·빨강 깃대, 홀 번호 깃발이 바람 부는 쪽으로 펄럭임, 깊이감 있는 컵)
     flag = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.3, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
-    pole.position.y = 1.15; pole.castShadow = true; flag.add(pole);
-    const clothGeo = new THREE.PlaneGeometry(0.62, 0.42, 12, 4); clothGeo.translate(0.31, 0, 0);
-    const cloth = new THREE.Mesh(clothGeo, new THREE.MeshStandardMaterial({ color: 0xe0242b, side: THREE.DoubleSide, roughness: 0.75 }));
-    cloth.position.set(0.018, 2.06, 0); cloth.castShadow = true; flag.add(cloth);
-    flag.userData.cloth = cloth; flag.userData.base = clothGeo.attributes.position.array.slice();
-    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24), new THREE.MeshBasicMaterial({ color: 0x111111 }));
-    cup.rotation.x = -Math.PI / 2; cup.position.y = 0.02; flag.add(cup);
-    const liner = new THREE.Mesh(new THREE.RingGeometry(0.054, 0.062, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    liner.rotation.x = -Math.PI / 2; liner.position.y = 0.021; flag.add(liner);
+    const pc = document.createElement('canvas'); pc.width = 8; pc.height = 256;
+    const px = pc.getContext('2d');
+    for (let k = 0; k < 8; k++) { px.fillStyle = k % 2 ? '#d8262e' : '#fbfbf6'; px.fillRect(0, k * 32, 8, 32); }
+    const poleTex = new THREE.CanvasTexture(pc); poleTex.colorSpace = THREE.SRGBColorSpace;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0135, 2.13, 12), new THREE.MeshStandardMaterial({ map: poleTex, roughness: 0.35, metalness: 0.05 }));
+    pole.position.y = 1.065 - 0.04; pole.castShadow = true; flag.add(pole);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 8), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.3 }));
+    cap.position.y = 2.1; flag.add(cap);
+    // 깃발 천: 노랑 바탕 + 홀 번호, 바람 방향으로
+    const fc = document.createElement('canvas'); fc.width = 256; fc.height = 176;
+    const fx = fc.getContext('2d');
+    const fg = fx.createLinearGradient(0, 0, 0, 176); fg.addColorStop(0, '#ffd83a'); fg.addColorStop(1, '#f2b705');
+    fx.fillStyle = fg; fx.fillRect(0, 0, 256, 176);
+    fx.fillStyle = 'rgba(0,0,0,.12)'; fx.fillRect(0, 0, 14, 176); fx.fillRect(0, 0, 256, 5); fx.fillRect(0, 171, 256, 5); fx.fillRect(251, 0, 5, 176);
+    fx.fillStyle = '#c8161d'; fx.font = '900 120px "Arial Black", Arial, sans-serif'; fx.textAlign = 'center'; fx.textBaseline = 'middle';
+    fx.fillText(String(h.no), 136, 94);
+    const flagTex = new THREE.CanvasTexture(fc); flagTex.colorSpace = THREE.SRGBColorSpace; flagTex.anisotropy = 4;
+    const FL = 0.56, FH = 0.38;
+    const clothGeo = new THREE.PlaneGeometry(FL, FH, 24, 8); clothGeo.translate(FL / 2, -FH / 2, 0);
+    const cloth = new THREE.Mesh(clothGeo, new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide, roughness: 0.85 }));
+    cloth.castShadow = true;
+    const clothG = new THREE.Group(); clothG.position.set(0, 2.08, 0);
+    const wv = h.wind || [0, 0], ws = Math.hypot(wv[0], wv[1]);
+    clothG.rotation.y = ws > 0.05 ? Math.atan2(-wv[1], wv[0]) : 0;
+    clothG.add(cloth); flag.add(clothG);
+    flag.userData.cloth = cloth; flag.userData.base = clothGeo.attributes.position.array.slice(); flag.userData.ws = ws; flag.userData.FL = FL;
+    // 컵: 가운데로 갈수록 어두워지는 구멍 + 흰 라이너 + 잘린 흙 테두리
+    const cc = document.createElement('canvas'); cc.width = cc.height = 128;
+    const cx = cc.getContext('2d');
+    const cg = cx.createRadialGradient(64, 70, 4, 64, 64, 64);
+    cg.addColorStop(0, '#020302'); cg.addColorStop(0.62, '#0b0d0a'); cg.addColorStop(0.8, '#3a3f36'); cg.addColorStop(0.86, '#f4f4ef'); cg.addColorStop(0.93, '#d9dbd2'); cg.addColorStop(0.95, '#5b4630'); cg.addColorStop(1, 'rgba(70,55,35,0)');
+    cx.fillStyle = cg; cx.fillRect(0, 0, 128, 128);
+    const cupTex = new THREE.CanvasTexture(cc); cupTex.colorSpace = THREE.SRGBColorSpace;
+    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.066, 32), new THREE.MeshBasicMaterial({ map: cupTex, transparent: true, depthWrite: false }));
+    cup.rotation.x = -Math.PI / 2; cup.position.y = 0.012; cup.renderOrder = 2; flag.add(cup);
     flag.position.set(h.pin[0], heightAt(h, h.pin[0], h.pin[1]), h.pin[1]);
     hole.add(flag);
     buildSlope(h);
@@ -629,7 +663,16 @@ export function createView(canvas, record) {
     sun.position.copy(focus).addScaledVector(SUN_DIR, 300);
     if (flag) {   // 깃발 펄럭임
       const g = flag.userData.cloth.geometry, a = g.attributes.position.array, b0 = flag.userData.base;
-      for (let i = 0; i < a.length; i += 3) { const u = b0[i] / 0.62; a[i + 2] = Math.sin(time * 5 + u * 5) * 0.06 * u; }
+      const ws = flag.userData.ws, FL = flag.userData.FL;
+      const droop = Math.max(0.15, 1.1 - ws * 0.35), sp = 5 + ws * 1.8, amp = 0.035 + ws * 0.02;
+      for (let i = 0; i < a.length; i += 3) {
+        const x = b0[i], y = b0[i + 1], u = x / FL;
+        const d = droop * u * (0.8 + 0.2 * Math.sin(time * 1.3));
+        a[i] = x * Math.cos(d);
+        a[i + 1] = y - x * Math.sin(d) * 0.85;
+        a[i + 2] = (Math.sin(time * sp - u * 7) * amp + Math.sin(time * sp * 1.7 - u * 13 + y * 6) * amp * 0.35) * (0.15 + u);
+      }
+      g.computeVertexNormals();
       g.attributes.position.needsUpdate = true;
     }
     animSlope(time);

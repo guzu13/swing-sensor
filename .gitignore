@@ -5,3 +5,7 @@ blender/out/
 demo/
 record/promo-frames/
 record/promo-music.wav
+record/*.wav
+record/sfx-log.json
+sfx-src/
+record/*.log

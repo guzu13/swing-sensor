@@ -27,6 +27,7 @@ export class SwingDetector {
       const fwd = this.sign * s[4 + this.axis] > 0;          // 다운스윙 방향
       if (mag > w.peak) w.peak = mag;
       if (fwd && mag > w.fpeak) { w.fpeak = mag; w.axes = [s[4], s[5], s[6]]; }
+      if (!w.down && fwd && !this.putt && mag > 380) { w.down = true; ev.push({ type: 'down', real: w.real }); }   // 다운스윙 시작 (바람 소리)
       if (!w.hit && w.fpeak > th.start && fwd && mag < w.fpeak * 0.85 && this.angle > -60) {
         w.hit = true;
         if (w.real) ev.push({ type: 'impact', peak: w.fpeak, axes: w.axes });

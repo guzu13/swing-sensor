@@ -1,6 +1,7 @@
 // 데모 영상 자동 녹화: Edge 를 원격 조종해 게임 시간을 한 칸씩 넘기며 화면을 찍고 ffmpeg 로 합친다.
 // 실행: node record.js   (server.js 가 http://localhost:8080 에서 켜져 있어야 함)
 const { spawn, execFileSync } = require('child_process');
+const { mixSfx } = require('./sfxmix.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -57,6 +58,7 @@ async function go(url) {
     await shot(FPS * 3.2);                                        // 3.2초 머무름
   }
   console.log('안내 장면', frame, '장');
+  const HF = frame;
 
   // 2) 실제 플레이 (게임 시간을 1/30초씩 넘김)
   await go('http://localhost:8080/play.html?record&holes=2');
@@ -71,11 +73,16 @@ async function go(url) {
     if (n % 150 === 0) console.log('플레이', (n / FPS).toFixed(0), '초');
   }
   console.log('총', frame, '장');
+  // 효과음: 게임 시간 g 의 장면은 (H-1)/30 + g 초에 나온다
+  const log = await evalJs('window.__sfx.log');
+  fs.writeFileSync(path.join(__dirname, 'sfx-log.json'), JSON.stringify({ H: HF, log }));
   edge.kill();
+  const wav = path.join(__dirname, 'demo-sfx.wav');
+  await mixSfx(log.map((e) => ({ ...e, t: e.t + (HF - 1) / FPS })), frame / FPS + 0.5, wav);
 
   const out = path.join(OUT, 'play-demo.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FR, '%05d.jpg'),
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FR, '%05d.jpg'), '-i', wav,
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
   console.log('완료', out);
   process.exit(0);
 })().catch((e) => { console.error(e); edge.kill(); process.exit(1); });
