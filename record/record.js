@@ -7,8 +7,11 @@ const path = require('path');
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const PORT = 9333, W = 1280, H = 720, FPS = 30;
+// 선택: --hole=4 (그 홀부터) --holes=4 (그 홀까지) --no-howto (안내 장면 빼기) --out=hole4.mp4
+const ARG = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? true]));
+const HOLE = +(ARG.hole || 1), HOLES = +(ARG.holes || 2), OUTNAME = ARG.out || 'play-demo.mp4';
 const OUT = path.join(__dirname, '..', 'demo');
-const FR = path.join(__dirname, 'frames');
+const FR = path.join(__dirname, ARG.out ? 'frames-' + path.parse(ARG.out).name : 'frames');   // 따로 녹화하면 홍보용 장면을 지우지 않게
 const PROFILE = path.join(process.env.TEMP, 'golf-rec-profile');
 
 fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
@@ -48,9 +51,9 @@ async function go(url) {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 
   // 1) 플레이 방법 3장
-  await go('http://localhost:8080/howto.html?record');
+  if (!ARG['no-howto']) await go('http://localhost:8080/howto.html?record');
   await sleep(800);
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < (ARG['no-howto'] ? 0 : 4); k++) {
     await evalJs(`show(${k})`);
     const t0 = Date.now();
     while (Date.now() - t0 < 500) { await shot(1); }          // 넘어가는 장면
@@ -61,8 +64,8 @@ async function go(url) {
   const HF = frame;
 
   // 2) 실제 플레이 (게임 시간을 1/30초씩 넘김)
-  await go('http://localhost:8080/play.html?record&holes=2');
-  for (let i = 0; i < 200; i++) { if (await evalJs('!!window.__ready')) break; await sleep(200); }
+  await go(`http://localhost:8080/play.html?record&hole=${HOLE}&holes=${HOLES}`);
+  for (let i = 0; i < 900; i++) { if (await evalJs('!!window.__ready')) break; await sleep(200); }
   await sleep(500);
   let done = 0, n = 0;
   while (n < FPS * 160) {
@@ -75,12 +78,12 @@ async function go(url) {
   console.log('총', frame, '장');
   // 효과음: 게임 시간 g 의 장면은 (H-1)/30 + g 초에 나온다
   const log = await evalJs('window.__sfx.log');
-  fs.writeFileSync(path.join(__dirname, 'sfx-log.json'), JSON.stringify({ H: HF, log }));
+  if (!ARG.out) fs.writeFileSync(path.join(__dirname, 'sfx-log.json'), JSON.stringify({ H: HF, log }));
   edge.kill();
   const wav = path.join(__dirname, 'demo-sfx.wav');
   await mixSfx(log.map((e) => ({ ...e, t: e.t + (HF - 1) / FPS })), frame / FPS + 0.5, wav);
 
-  const out = path.join(OUT, 'play-demo.mp4');
+  const out = path.join(OUT, OUTNAME);
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(FR, '%05d.jpg'), '-i', wav,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
   console.log('완료', out);
