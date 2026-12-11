@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스윙 센서 - 화면</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0f1a14; color: #e8f0ea; font-family: system-ui, sans-serif; }
+  header { display: flex; gap: 22px; align-items: center; padding: 10px 16px; background: #15261d; font-size: 16px; flex-wrap: wrap; }
+  header b { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c44; margin-right: 6px; vertical-align: middle; }
+  .dot.ok { background: #3c3; }
+  .dot.wait { background: #d9a23a; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #charts { flex: 1; display: flex; flex-direction: column; padding: 8px; gap: 8px; min-width: 0; }
+  .chart { flex: 1; position: relative; background: #13201a; border-radius: 10px; min-height: 0; }
+  .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .chart .ttl { position: absolute; left: 12px; top: 8px; font-size: 14px; opacity: .8; z-index: 1; }
+  aside { width: 230px; padding: 12px; background: #15261d; overflow-y: auto; }
+  aside h3 { margin: 4px 0 10px; font-size: 16px; }
+  .sw { padding: 8px 10px; border-radius: 8px; background: #1d3328; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .sw.new { background: #2e7d4f; }
+  button { padding: 6px 12px; border: 0; border-radius: 8px; background: #2a4436; color: #fff; font-size: 14px; }
+  .lg { margin-left: auto; font-size: 13px; }
+  .lg span { margin-left: 10px; }
+  @media (max-width: 700px) { aside { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div><span class="dot" id="dot"></span><span id="conn">연결 준비 중</span></div>
+  <div>코드 <b id="code" style="letter-spacing:3px">----</b> <button id="renew" title="코드 새로">↻</button></div>
+  <div>측정 <b id="hz">-</b> 회/초</div>
+  <div>최근 스윙 <b id="lastPeak">-</b> °/s</div>
+  <div>최고 <b id="best">-</b> °/s</div>
+  <div class="lg"><span style="color:#ff6b6b">■ x</span><span style="color:#6bd17a">■ y</span><span style="color:#5aa9ff">■ z</span><span style="color:#ffd84a">■ 크기</span></div>
+</header>
+<main>
+  <div id="charts">
+    <div class="chart"><div class="ttl">회전 속도 (°/s)</div><canvas id="cRot"></canvas></div>
+    <div class="chart"><div class="ttl">가속도 (m/s², 중력 제외)</div><canvas id="cAcc"></canvas></div>
+  </div>
+  <aside>
+    <h3>스윙 기록 <button id="clear" style="float:right">지우기</button></h3>
+    <div id="list"></div>
+  </aside>
+</main>
+<script src="lib/peerjs.min.js"></script>
+<script src="link.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const WINDOW_MS = 4000;
+const COLORS = ['#ff6b6b', '#6bd17a', '#5aa9ff', '#ffd84a'];
+let samples = [];        // [t, ax, ay, az, gx, gy, gz, ...]
+let lastArrive = 0;
+
+// ── 연결 (핸드폰과 직접) ──
+let hasSensor = false;
+function onMsg(m) {
+  if (m.type === 'rate') {
+    $('hz').textContent = m.hz;
+  } else if (m.type === 's' && m.d.length) {
+    // 센서가 다시 붙어 시간이 되돌아가면 비운다
+    if (samples.length && m.d[0][0] < samples[samples.length - 1][0] - 1000) { samples = []; swing = null; }
+    for (const s of m.d) { samples.push(s); detect(s); }
+    lastArrive = performance.now();
+    const cut = samples[samples.length - 1][0] - WINDOW_MS - 500;
+    while (samples.length && samples[0][0] < cut) samples.shift();
+  }
+}
+const link = Link.host(onMsg, (st) => {
+  hasSensor = st.sensor > 0;
+  $('code').textContent = st.code;
+  $('dot').className = hasSensor ? 'dot ok' : (st.online ? 'dot wait' : 'dot');
+  $('conn').textContent = hasSensor ? '센서 연결됨' : (st.online ? '센서 기다리는 중' : '연결 준비 중');
+});
+$('renew').onclick = () => { if (confirm('연결 코드를 새로 만들까요?')) link.renew(); };
+
+// ── 스윙 감지: 회전 속도 크기가 400°/s 를 넘으면 시작, 100 밑으로 0.3초 머물면 끝 ──
+const START = 400, END = 100;
+let swing = null, best = 0, swings = [];
+function detect(s) {
+  const mag = Math.hypot(s[4], s[5], s[6]);
+  if (!swing) {
+    if (mag > START) swing = { t0: s[0], peak: mag, tPeak: s[0], quietSince: 0 };
+    return;
+  }
+  if (mag > swing.peak) { swing.peak = mag; swing.tPeak = s[0]; }
+  if (mag < END) {
+    if (!swing.quietSince) swing.quietSince = s[0];
+    else if (s[0] - swing.quietSince > 300) finish(swing);
+  } else swing.quietSince = 0;
+}
+function finish(sw) {
+  swing = null;
+  const peak = Math.round(sw.peak);
+  best = Math.max(best, peak);
+  swings.unshift({ peak, dur: Math.round(sw.quietSince - sw.t0), at: new Date() });
+  swings = swings.slice(0, 30);
+  $('lastPeak').textContent = peak;
+  $('best').textContent = best;
+  renderList();
+}
+function renderList() {
+  $('list').innerHTML = swings.map((w, i) =>
+    `<div class="sw${i === 0 ? ' new' : ''}">#${swings.length - i} &nbsp;<b>${w.peak}</b> °/s<br><small>${w.at.toLocaleTimeString('ko-KR')} · ${w.dur}ms</small></div>`).join('');
+}
+$('clear').onclick = () => { swings = []; best = 0; $('best').textContent = '-'; $('lastPeak').textContent = '-'; renderList(); };
+
+// ── 그래프 ──
+function draw(canvas, idx, minRange) {
+  const dpr = devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (!samples.length) {
+    g.fillStyle = '#ffffff55'; g.font = '16px system-ui'; g.textAlign = 'center';
+    g.fillText(hasSensor ? '핸드폰에서 센서 시작을 누르세요' : `핸드폰 센서 화면에서 코드 ${link.code} 입력`, w / 2, h / 2); return;
+  }
+  const tEnd = samples[samples.length - 1][0], tStart = tEnd - WINDOW_MS;
+  // 화면 범위: 보이는 값에 맞춰 자동
+  let range = minRange;
+  for (const s of samples) if (s[0] >= tStart) {
+    for (const k of idx) range = Math.max(range, Math.abs(s[k]));
+    range = Math.max(range, Math.hypot(s[idx[0]], s[idx[1]], s[idx[2]]));
+  }
+  range *= 1.1;
+  const pad = 30, X = (t) => pad + (t - tStart) / WINDOW_MS * (w - pad - 8), Y = (v) => h / 2 - v / range * (h / 2 - 20);
+  // 눈금
+  g.strokeStyle = '#ffffff18'; g.lineWidth = 1; g.fillStyle = '#ffffff66'; g.font = '11px system-ui'; g.textAlign = 'right';
+  for (const v of [-range / 1.1, -range / 2.2, 0, range / 2.2, range / 1.1]) {
+    g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(w - 8, Y(v)); g.stroke();
+    g.fillText(Math.round(v), pad - 4, Y(v) + 4);
+  }
+  const lines = [...idx.map((k) => (s) => s[k]), (s) => Math.hypot(s[idx[0]], s[idx[1]], s[idx[2]])];
+  lines.forEach((f, li) => {
+    g.strokeStyle = COLORS[li]; g.lineWidth = li === 3 ? 2.2 : 1.4; g.beginPath();
+    let first = true;
+    for (const s of samples) {
+      if (s[0] < tStart) continue;
+      const x = X(s[0]), y = Y(f(s));
+      first ? g.moveTo(x, y) : g.lineTo(x, y); first = false;
+    }
+    g.stroke();
+  });
+}
+function loop() {
+  draw($('cRot'), [4, 5, 6], 200);
+  draw($('cAcc'), [1, 2, 3], 5);
+  if (lastArrive && performance.now() - lastArrive > 2000) $('hz').textContent = '0';
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

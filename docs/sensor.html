@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>스윙 센서 - 센서</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0f1a14; color: #e8f0ea; font-family: system-ui, sans-serif; text-align: center; }
+  button { width: 260px; padding: 26px; font-size: 22px; border: 0; border-radius: 16px; background: #2e7d4f; color: #fff; }
+  button.on { background: #7a2e2e; }
+  button.small { width: auto; padding: 8px 14px; font-size: 14px; background: #2a4436; }
+  #state { font-size: 18px; }
+  #nums { font: 15px/1.6 ui-monospace, monospace; opacity: .8; white-space: pre; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c44; margin-right: 6px; vertical-align: middle; }
+  .dot.ok { background: #3c3; }
+  .dot.wait { background: #d9a23a; }
+  #pair { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #code { width: 200px; padding: 14px; font-size: 34px; text-align: center; letter-spacing: 8px; border-radius: 12px; border: 2px solid #2e7d4f; background: #13201a; color: #fff; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+  <div id="pair">
+    <div style="font-size:18px">패드 화면의 연결 코드</div>
+    <input id="code" inputmode="numeric" maxlength="4" autocomplete="off">
+    <button id="go">연결</button>
+  </div>
+
+  <div id="main" class="hide" style="display:flex;flex-direction:column;align-items:center;gap:18px">
+    <div id="state"><span class="dot" id="dot"></span><span id="conn">연결 중</span></div>
+    <button id="btn">센서 시작</button>
+    <button id="test" class="small hide">시험 신호</button>
+    <div id="nums"></div>
+    <div style="opacity:.5;font-size:13px">핸드폰을 단단히 묶고 쓰세요</div>
+    <button id="change" class="small">코드 바꾸기</button>
+  </div>
+<script src="lib/peerjs.min.js"></script>
+<script src="link.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let link = null, running = false, testing = null, queue = [], count = 0, lock = null, last = null;
+
+const STATE = {
+  connecting: ['wait', '패드 찾는 중'], open: ['ok', '패드 연결됨'], closed: ['', '연결 끊김 · 다시 연결 중'],
+  nohost: ['', '패드를 못 찾음 · 코드 확인'], error: ['', '연결 오류 · 다시 시도 중'],
+};
+function startLink(code) {
+  localStorage.setItem('swingJoin', code);
+  $('pair').classList.add('hide'); $('main').classList.remove('hide');
+  link = Link.join(code, () => {}, (s) => {
+    const [cls, txt] = STATE[s] || ['', s];
+    $('dot').className = 'dot ' + cls; $('conn').textContent = `${txt} · ${code}`;
+  });
+}
+const saved = params.get('code') || localStorage.getItem('swingJoin');
+if (saved) startLink(saved); else $('code').focus();
+$('go').onclick = () => { const c = $('code').value.trim(); if (/^\d{4}$/.test(c)) startLink(c); };
+$('code').onkeydown = (e) => { if (e.key === 'Enter') $('go').onclick(); };
+$('change').onclick = () => {
+  if (link) link.stop(); link = null; localStorage.removeItem('swingJoin');
+  $('main').classList.add('hide'); $('pair').classList.remove('hide'); $('code').value = ''; $('code').focus();
+};
+if (params.has('test')) $('test').classList.remove('hide');
+
+function push(s) { queue.push(s); count++; last = s; }
+function onMotion(e) {
+  const a = e.acceleration || {}, g = e.accelerationIncludingGravity || {}, r = e.rotationRate || {};
+  push([
+    Math.round(performance.now()),
+    +(a.x || 0).toFixed(2), +(a.y || 0).toFixed(2), +(a.z || 0).toFixed(2),
+    +(r.alpha || 0).toFixed(1), +(r.beta || 0).toFixed(1), +(r.gamma || 0).toFixed(1),
+    +(g.x || 0).toFixed(2), +(g.y || 0).toFixed(2), +(g.z || 0).toFixed(2),
+  ]);
+}
+
+// 40ms 마다 모아서 보낸다
+setInterval(() => {
+  if (!queue.length) return;
+  if (link) link.send({ type: 's', d: queue });
+  queue = [];
+}, 40);
+
+setInterval(() => {
+  const rate = count; count = 0;
+  if ((running || testing) && last) $('nums').textContent =
+    `측정 ${rate}회/초\n회전 ${last[4]} ${last[5]} ${last[6]} °/s\n가속 ${last[1]} ${last[2]} ${last[3]} m/s²`;
+  if (link && (running || testing)) link.send({ type: 'rate', hz: rate });
+}, 1000);
+
+async function keepAwake() { try { lock = await navigator.wakeLock.request('screen'); } catch (_) {} }
+document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') keepAwake(); });
+
+$('btn').onclick = async () => {
+  if (running) {
+    window.removeEventListener('devicemotion', onMotion);
+    running = false; $('btn').textContent = '센서 시작'; $('btn').className = ''; $('nums').textContent = '';
+    if (lock) { lock.release(); lock = null; }
+    return;
+  }
+  if (typeof DeviceMotionEvent === 'undefined') { alert('이 기기는 센서를 쓸 수 없습니다'); return; }
+  if (DeviceMotionEvent.requestPermission) {
+    const ok = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
+    if (ok !== 'granted') { alert('센서 허용이 필요합니다'); return; }
+  }
+  window.addEventListener('devicemotion', onMotion);
+  running = true; $('btn').textContent = '센서 멈춤'; $('btn').className = 'on';
+  keepAwake();
+};
+
+// 시험 신호: 2.5초마다 스윙 모양 (주소 끝에 ?test 를 붙이면 버튼이 보임)
+$('test').onclick = () => {
+  if (testing) { clearInterval(testing); testing = null; $('test').textContent = '시험 신호'; return; }
+  const t0 = performance.now();
+  testing = setInterval(() => {
+    const t = performance.now() - t0, p = (t % 2500) / 2500;
+    const bump = Math.exp(-Math.pow((p - 0.5) / 0.04, 2)), back = Math.exp(-Math.pow((p - 0.3) / 0.08, 2));
+    const n = () => (Math.random() - 0.5) * 8;
+    push([Math.round(performance.now()), +(bump * 30 + n() / 4).toFixed(2), +(bump * -12 + n() / 4).toFixed(2), +(back * 4 + n() / 4).toFixed(2),
+      +(bump * 1600 - back * 300 + n()).toFixed(1), +(bump * 500 + n()).toFixed(1), +(back * 200 + n()).toFixed(1), 0, 9.8, 0]);
+  }, 10);
+  $('test').textContent = '시험 멈춤';
+};
+</script>
+</body>
+</html>
