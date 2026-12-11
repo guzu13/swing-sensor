@@ -19,7 +19,7 @@
         const drop = () => { conns.delete(c); report(); };
         c.on('close', drop); c.on('error', drop);
       });
-      peer.on('disconnected', () => { report(); setTimeout(() => peer.reconnect(), 1500); });
+      peer.on('disconnected', () => { report(); setTimeout(() => { if (peer.disconnected && !peer.destroyed) peer.reconnect(); }, 1500); });
       peer.on('error', (e) => {
         if (e.type === 'unavailable-id') {          // 이미 쓰는 코드면 새로
           peer.destroy(); code = newCode(); start();
@@ -46,7 +46,7 @@
       if (!peer || peer.destroyed) {
         peer = new Peer(undefined, { debug: 0 });
         peer.on('open', connect);
-        peer.on('disconnected', () => { if (!stopped) setTimeout(() => peer.reconnect(), 1500); });
+        peer.on('disconnected', () => { if (!stopped) setTimeout(() => { if (peer.disconnected && !peer.destroyed) peer.reconnect(); }, 1500); });
         peer.on('error', (e) => {
           report(e.type === 'peer-unavailable' ? 'nohost' : 'error');
           retry();
