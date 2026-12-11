@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스윙 센서 - 플레이 방법</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1d4a31, #0a1a12 70%); color: #fff; font-family: 'Malgun Gothic', system-ui, sans-serif; overflow: hidden; }
+  .slide { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .45s; pointer-events: none; }
+  .slide.on { opacity: 1; transform: none; pointer-events: auto; }
+  .step { font-size: 20px; letter-spacing: 3px; color: #8fe0a8; font-weight: 700; }
+  h1 { margin: 0; font-size: 44px; text-align: center; }
+  p { margin: 0; font-size: 20px; opacity: .75; text-align: center; }
+  svg { width: min(560px, 80vw); height: auto; filter: drop-shadow(0 10px 30px rgba(0,0,0,.45)); }
+  nav { position: fixed; bottom: 24px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; }
+  nav i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); }
+  nav i.on { background: #8fe0a8; }
+  a.go { pointer-events: auto; padding: 14px 34px; border-radius: 12px; background: #1f8a4c; color: #fff; text-decoration: none; font-size: 20px; font-weight: 700; }
+  .hint { position: fixed; top: 18px; right: 22px; font-size: 14px; opacity: .5; }
+</style>
+</head>
+<body>
+<div class="hint">화면을 누르면 다음</div>
+
+<section class="slide on">
+  <div class="step">플레이 방법 1</div>
+  <h1>핸드폰을 연습채에 단단히 묶어요</h1>
+  <svg viewBox="0 0 560 300">
+    <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
+    <!-- 샤프트 -->
+    <line x1="60" y1="150" x2="470" y2="150" stroke="#c9ced3" stroke-width="9" stroke-linecap="round"/>
+    <rect x="40" y="136" width="130" height="28" rx="12" fill="#2b2b2b"/>
+    <!-- 헤드 -->
+    <path d="M465 128 Q520 120 528 150 Q520 182 470 176 Z" fill="#9aa3ab" stroke="#6c757d" stroke-width="3"/>
+    <!-- 핸드폰 -->
+    <rect x="190" y="104" width="64" height="92" rx="10" fill="#1b1f24" stroke="#5b6670" stroke-width="3"/>
+    <rect x="197" y="114" width="50" height="70" rx="5" fill="#2e7d4f"/>
+    <text x="222" y="155" text-anchor="middle" font-size="14" fill="#fff" font-weight="700">센서</text>
+    <!-- 밴드 -->
+    <rect x="184" y="118" width="76" height="12" rx="4" fill="#e0a23a" opacity=".95"/>
+    <rect x="184" y="170" width="76" height="12" rx="4" fill="#e0a23a" opacity=".95"/>
+    <text x="280" y="250" text-anchor="middle" font-size="18" fill="#cfe9d8">그립 바로 아래 · 화면이 위로</text>
+  </svg>
+  <p>스윙 중에 빠지지 않게 밴드나 테이프로 두 군데 고정합니다</p>
+</section>
+
+<section class="slide">
+  <div class="step">플레이 방법 2</div>
+  <h1>패드의 코드를 핸드폰에 입력해요</h1>
+  <svg viewBox="0 0 560 300">
+    <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
+    <!-- 패드 -->
+    <rect x="40" y="40" width="300" height="200" rx="16" fill="#1b1f24" stroke="#5b6670" stroke-width="4"/>
+    <rect x="54" y="54" width="272" height="172" rx="8" fill="#3d7fd1"/>
+    <rect x="54" y="150" width="272" height="76" fill="#4f9a3c"/>
+    <rect x="200" y="64" width="114" height="34" rx="8" fill="rgba(8,22,16,.8)"/>
+    <text x="257" y="87" text-anchor="middle" font-size="16" fill="#fff">코드 <tspan font-weight="800">5558</tspan></text>
+    <!-- 화살표 -->
+    <path d="M350 140 L396 140" stroke="#8fe0a8" stroke-width="5" stroke-linecap="round"/>
+    <path d="M388 128 L404 140 L388 152" fill="none" stroke="#8fe0a8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 핸드폰 -->
+    <rect x="414" y="40" width="110" height="210" rx="16" fill="#1b1f24" stroke="#5b6670" stroke-width="4"/>
+    <rect x="424" y="56" width="90" height="178" rx="8" fill="#0f1a14"/>
+    <rect x="434" y="110" width="70" height="34" rx="6" fill="#13201a" stroke="#2e7d4f" stroke-width="2"/>
+    <text x="469" y="133" text-anchor="middle" font-size="18" fill="#fff" font-weight="800" letter-spacing="3">5558</text>
+    <rect x="440" y="156" width="58" height="24" rx="6" fill="#2e7d4f"/>
+    <text x="469" y="173" text-anchor="middle" font-size="12" fill="#fff">연결</text>
+  </svg>
+  <p>둘 다 같은 와이파이 · 한 번 연결하면 다음부터 자동</p>
+</section>
+
+<section class="slide">
+  <div class="step">플레이 방법 3</div>
+  <h1>어드레스 후 잠깐 멈췄다가 스윙!</h1>
+  <svg viewBox="0 0 560 300">
+    <rect x="0" y="0" width="560" height="300" rx="22" fill="#14321f"/>
+    <!-- 스윙 호 -->
+    <path d="M120 230 A170 170 0 0 1 440 120" fill="none" stroke="rgba(143,224,168,.35)" stroke-width="18" stroke-linecap="round"/>
+    <path d="M150 248 A170 170 0 0 1 452 150" fill="none" stroke="#8fe0a8" stroke-width="4" stroke-dasharray="10 10"/>
+    <!-- 채 3개 위치 -->
+    <g stroke="#c9ced3" stroke-width="6" stroke-linecap="round" opacity=".35"><line x1="280" y1="70" x2="170" y2="225"/></g>
+    <g stroke="#c9ced3" stroke-width="6" stroke-linecap="round" opacity=".6"><line x1="280" y1="70" x2="250" y2="262"/></g>
+    <g stroke="#ffffff" stroke-width="6" stroke-linecap="round"><line x1="280" y1="70" x2="380" y2="235"/></g>
+    <circle cx="282" cy="268" r="9" fill="#fff"/>
+    <!-- 상태 표시 -->
+    <rect x="160" y="18" width="240" height="40" rx="12" fill="rgba(8,22,16,.85)"/>
+    <circle cx="186" cy="38" r="7" fill="#3c3"/>
+    <text x="290" y="45" text-anchor="middle" font-size="18" fill="#fff">준비 완료 · 스윙!</text>
+  </svg>
+  <p>초록불이 켜지면 스윙 · 공 비행 · 거리 · 방향이 바로 나와요</p>
+  <a class="go" href="play.html">플레이 시작</a>
+</section>
+
+<nav><i class="on"></i><i></i><i></i></nav>
+<script>
+  const S = [...document.querySelectorAll('.slide')], D = [...document.querySelectorAll('nav i')];
+  let i = 0;
+  window.show = (k) => { i = (k + S.length) % S.length; S.forEach((s, j) => s.classList.toggle('on', j === i)); D.forEach((d, j) => d.classList.toggle('on', j === i)); };
+  document.body.onclick = (e) => { if (!e.target.closest('a')) show(i + 1); };
+  if (new URLSearchParams(location.search).has('record')) document.querySelector('.hint').remove();
+</script>
+</body>
+</html>

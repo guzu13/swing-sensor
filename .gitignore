@@ -1,2 +1,5 @@
 cert/
 node_modules/
+record/frames/
+blender/out/
+demo/

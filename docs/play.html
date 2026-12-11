@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>스윙 센서 - 플레이</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: 'Malgun Gothic', system-ui, sans-serif; color: #fff; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { position: fixed; background: rgba(8, 22, 16, 0.78); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; backdrop-filter: blur(4px); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* 홀 정보 */
+  #holeBox { left: 14px; top: 14px; display: flex; overflow: hidden; }
+  #holeBox .no { background: #1f8a4c; padding: 10px 16px; font-size: 34px; font-weight: 800; line-height: 1; display: flex; align-items: center; }
+  #holeBox .no small { font-size: 16px; margin-left: 2px; }
+  #holeBox .info { padding: 8px 14px; line-height: 1.35; }
+  #holeBox .info b { font-size: 20px; }
+  #holeBox .lie { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: #2c5e40; font-size: 13px; }
+
+  /* 바람 */
+  #wind { left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 18px; display: flex; align-items: center; gap: 10px; }
+  #windArrow { width: 34px; height: 34px; transition: transform .3s; }
+  #wind b { font-size: 20px; }
+
+  /* 오른쪽 위: 스코어 · 클럽 */
+  #scoreBox { right: 14px; top: 14px; padding: 8px 14px; text-align: right; line-height: 1.4; }
+  #scoreBox .sc { font-size: 26px; font-weight: 800; }
+  #clubBox { right: 14px; top: 92px; padding: 6px; display: flex; align-items: center; gap: 6px; }
+  #clubBox span { min-width: 104px; text-align: center; font-size: 17px; font-weight: 700; }
+  button { background: rgba(255,255,255,0.12); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font-size: 16px; cursor: pointer; font-family: inherit; }
+  button:active { background: rgba(255,255,255,0.3); }
+
+  /* 미니맵 */
+  #mapBox { left: 14px; bottom: 14px; padding: 6px; }
+  #map { display: block; width: 170px; height: 300px; border-radius: 8px; }
+
+  /* 샷 데이터 */
+  #shotBox { right: 14px; bottom: 14px; width: 250px; padding: 12px 14px; transition: opacity .3s; }
+  #shotBox h4 { margin: 0 0 8px; font-size: 14px; opacity: .75; font-weight: 600; }
+  #shotBox .big { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid rgba(255,255,255,.15); padding-bottom: 6px; margin-bottom: 6px; }
+  #shotBox .big b { font-size: 34px; }
+  #shotBox .row { display: flex; justify-content: space-between; font-size: 15px; line-height: 1.75; }
+  #shotBox .row b { font-size: 16px; }
+
+  /* 가운데 아래 상태 */
+  #status { left: 50%; bottom: 16px; transform: translateX(-50%); padding: 10px 22px; font-size: 18px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #c44; display: inline-block; }
+  .dot.ok { background: #3c3; } .dot.wait { background: #d9a23a; }
+  #aimL, #aimR { position: fixed; bottom: 16px; font-size: 22px; padding: 8px 16px; }
+  #aimL { left: calc(50% - 250px); } #aimR { left: calc(50% + 196px); }
+
+  /* 가운데 배너 */
+  #banner { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: all .35s; text-align: center; pointer-events: none; text-shadow: 0 3px 14px rgba(0,0,0,.6); }
+  #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #banner .t { font-size: 64px; font-weight: 900; letter-spacing: 2px; }
+  #banner .s { font-size: 22px; margin-top: 6px; }
+  #banner.intro .t { font-size: 46px; }
+
+  /* 스코어카드 */
+  #card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px 22px; display: none; }
+  #card h3 { margin: 0 0 12px; text-align: center; }
+  #card table { border-collapse: collapse; font-size: 18px; }
+  #card td, #card th { border: 1px solid rgba(255,255,255,.2); padding: 8px 16px; text-align: center; min-width: 58px; }
+  #card th { background: rgba(31,138,76,.5); }
+  .s-m2 { background: #d9a520; border-radius: 50%; } .s-m1 { color: #6cf; font-weight: 800; } .s-p1 { color: #f99; }
+
+  #tag { position: fixed; left: 196px; bottom: 16px; font-size: 12px; opacity: .65; }
+  #codeBox { right: 14px; top: 150px; padding: 6px 12px; font-size: 14px; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="panel" id="holeBox">
+  <div class="no num"><span id="hNo">1</span><small>H</small></div>
+  <div class="info">
+    <div><b>PAR <span id="hPar">4</span></b> · <span id="hLen" class="num">330</span>m</div>
+    <div><span id="hStroke">1</span>타째 · 남은 거리 <b class="num" id="hRemain">330</b>m</div>
+    <span class="lie" id="hLie">티</span>
+  </div>
+</div>
+
+<div class="panel" id="wind">
+  <svg id="windArrow" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M17 5 L24 20 L17 16 L10 20 Z" fill="#7fd3ff"/></svg>
+  <div>바람 <b class="num" id="windSp">0.0</b> m/s</div>
+</div>
+
+<div class="panel" id="scoreBox">
+  <div style="font-size:13px;opacity:.75">스코어</div>
+  <div class="sc num" id="total">E</div>
+</div>
+<div class="panel" id="clubBox"><button id="clubPrev">◀</button><span id="club">드라이버</span><button id="clubNext">▶</button></div>
+<div class="panel" id="codeBox"><span class="dot" id="dot"></span> <span id="conn">센서 연결 코드 <b id="code">----</b></span></div>
+
+<div class="panel" id="mapBox"><canvas id="map" width="340" height="600"></canvas></div>
+
+<div class="panel" id="shotBox" style="opacity:0">
+  <h4 id="shotTitle">샷 데이터</h4>
+  <div class="big"><span>비거리</span><span><b class="num" id="sCarry">0</b> m</span></div>
+  <div class="row"><span>총 거리</span><b class="num" id="sTotal">-</b></div>
+  <div class="row"><span>볼 스피드</span><b class="num" id="sBall">-</b></div>
+  <div class="row"><span>헤드 스피드</span><b class="num" id="sHead">-</b></div>
+  <div class="row"><span>발사각</span><b class="num" id="sLaunch">-</b></div>
+  <div class="row"><span>백스핀</span><b class="num" id="sSpin">-</b></div>
+  <div class="row"><span>방향</span><b class="num" id="sDir">-</b></div>
+</div>
+
+<button class="panel hide" id="aimL">⟲</button>
+<button class="panel hide" id="aimR">⟳</button>
+<div class="panel" id="status"><span class="dot" id="rdot"></span><span id="statusT">준비 중</span><button id="testBtn" class="hide">시험 스윙</button></div>
+
+<div id="banner"><div class="t" id="bT"></div><div class="s" id="bS"></div></div>
+<div class="panel" id="card"><h3>스코어카드</h3><table id="cardT"></table></div>
+<div id="tag"></div>
+
+<script src="lib/peerjs.min.js"></script>
+<script src="link.js"></script>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script>
+<script type="module" src="play/main.js"></script>
+</body>
+</html>
