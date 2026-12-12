@@ -98,8 +98,13 @@ if (!DEMO) {
 }
 // ── 카메라 자세 분석 ──
 const poseOn = () => pose.status === 'on';
+// 시험·시연용 가짜 자세: 샷마다 돌아가며 (나쁜 예·좋은 예)
+const FAKE_SWINGS = [{ rise: 0.04, push: 0.05, bendUp: -12 }, {}, { rise: 0.035 }, { push: 0.03, bendUp: -4 }];
+let fakeN = 0;
 function poseMark(k) {
   if (!poseOn()) return;
+  if (k === 'address' && params.has('posetest') && params.get('posetest') !== 'bad')
+    pose.setFake(fakeBody(isPutt() ? { rise: 0, push: 0, putt: true } : FAKE_SWINGS[fakeN++ % FAKE_SWINGS.length]));
   pose.mark(k);
   if (k === 'address') $('poseCard').classList.remove('show');
 }
@@ -116,8 +121,8 @@ function showPose() {
   const c = $('poseCard');
   const mk = ['✓', '!', '✕'], cl = ['ok', 'no', 'bad'];
   c.innerHTML = `<div class="hd">${poseShotPutt ? 'PUTTING' : 'SWING'} 자세<span class="sc">${r.score}<small>점</small></span></div><div class="shots"></div>` +
-    r.rows.map((x) => `<div class="r"><span class="m ${cl[x.lv]}">${mk[x.lv]}</span>${x.k}${x.pro ? `<i>프로 ${x.pro}</i>` : ''}<b>${x.v}</b></div>${x.tip ? `<div class="tip">${x.tip}</div>` : ''}`).join('') +
-    (r.focus ? `<div class="focus"><em>이번 샷 한 가지 · ${r.focus.t}</em>${r.focus.d}</div>` : '<div class="focus good"><em>프로 범위 안이에요</em>지금 자세 그대로!</div>');
+    r.rows.map((x) => `<div class="r"><span class="m ${cl[x.lv]}">${mk[x.lv]}</span>${x.k}${x.pro ? `<i>${x.pro}</i>` : ''}<b>${x.v}</b></div>${x.tip ? `<div class="tip">${x.tip}</div>` : ''}`).join('') +
+    (r.focus ? `<div class="focus"><em>이번 샷 한 가지 · ${r.focus.t}</em>${r.focus.d}</div>` : `<div class="focus good"><em>${r.putt ? '기준 안이에요' : '프로 범위 안이에요'}</em>지금 자세 그대로!</div>`);
   const box = c.querySelector('.shots');
   for (const [k, n] of [['address', '어드레스'], ['impact', '임팩트'], ['finish', '피니시']]) {
     const cv = r.shots[k]; if (!cv) continue;
@@ -125,7 +130,7 @@ function showPose() {
   }
   c.classList.add('show');
 }
-pose.onStatus((st) => $('cam').classList.toggle('hide', st !== 'on' || RECORD));
+pose.onStatus((st) => $('cam').classList.toggle('hide', st !== 'on' || (RECORD && !params.has('posetest'))));
 let camT = 0;
 
 // 소리 버튼: 브라우저는 화면을 한 번 눌러야 소리가 난다
@@ -144,6 +149,7 @@ if (TEST) { $('testBtn').classList.remove('hide'); $('tag').textContent = '시�
 // ── 홀 시작 ──
 let mapBase = null;
 function startHole(i) {
+  $('poseCard').classList.remove('show');
   G.hi = i; G.h = HOLES[i]; G.gr = ground(G.h);
   mapBase = view.buildHole(G.h);
   document.querySelector('#mapBox .lbl').textContent = G.h.osm ? '코스 · © OpenStreetMap' : '코스';

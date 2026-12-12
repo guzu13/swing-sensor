@@ -64,7 +64,7 @@ async function go(url) {
   const HF = frame;
 
   // 2) 실제 플레이 (게임 시간을 1/30초씩 넘김)
-  await go(`http://localhost:8080/play.html?record&hole=${HOLE}&holes=${HOLES}`);
+  await go(`http://localhost:8080/play.html?record&hole=${HOLE}&holes=${HOLES}${ARG.pose ? '&posetest' : ''}`);
   for (let i = 0; i < 900; i++) { if (await evalJs('!!window.__ready')) break; await sleep(200); }
   await sleep(500);
   let done = 0, n = 0;

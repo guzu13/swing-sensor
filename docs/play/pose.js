@@ -19,16 +19,16 @@ const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 //   good: 프로 10~90% 구간, warn: 5~95% 구간을 조금 넓힌 것. 밖이면 '고쳐요'.
 //   (뽑은 방법: tools/golfdb_pose.py → tools/golfdb_stats.py, 결과 tools/golfdb-stats.txt)
 const PRO = {
-  head: { good: [-13, 9], warn: [-17, 13], show: '-13~+9cm' },
-  keep: { good: [-11, 7], warn: [-15, 11], show: '-7~+11°' },     // 값 표시 부호가 반대(-는 일어남)라 범위도 뒤집어 보여 줌
-  push: { good: [-6, 7], warn: [-10, 10], show: '-6~+7cm' },
-  bend: { good: [16, 28], warn: [12, 32], show: '16~28°' },
-  flex: { good: [7, 25], warn: [4, 30], show: '7~25°' },
+  head: { good: [-13, 9], warn: [-17, 13], show: '프로 -13~+9cm' },
+  keep: { good: [-11, 7], warn: [-15, 11], show: '프로 -7~+11°' },     // 값 표시 부호가 반대(-는 일어남)라 범위도 뒤집어 보여 줌
+  push: { good: [-6, 7], warn: [-10, 10], show: '프로 -6~+7cm' },
+  bend: { good: [16, 28], warn: [12, 32], show: '프로 16~28°' },
+  flex: { good: [7, 25], warn: [4, 30], show: '프로 7~25°' },
   turn: { good: [0.3, 9], warn: [0.2, 9], show: '' },
-  tall: { good: [-99, 22], warn: [-99, 27], show: '22° 이하' },
+  tall: { good: [-99, 22], warn: [-99, 27], show: '프로 22° 이하' },
 };
 // 퍼팅은 자료가 없어 일반 기준
-const PUTT = { head: { good: [-99, 2], warn: [-99, 4], show: '2cm 이하' }, body: { good: [-99, 2], warn: [-99, 4], show: '2cm 이하' } };
+const PUTT = { head: { good: [-99, 2], warn: [-99, 4], show: '기준 2cm 이하' }, body: { good: [-99, 2], warn: [-99, 4], show: '기준 2cm 이하' } };
 function grade(x, t) {
   const [g0, g1] = t.good, [w0, w1] = t.warn;
   if (x >= g0 && x <= g1) return { lv: 0, sev: 0, dir: 0 };
@@ -126,7 +126,8 @@ export function createPose() {
   // 시험용 가짜: 시각 t 를 스윙 진행도 u 로 (0 어드레스, 1 임팩트, 1.6 피니시)
   const fakeU = (t) => {
     const a = marks.address ?? t, i = marks.impact;
-    if (i == null || t <= i) return i == null ? 0 : (t - a) / Math.max(1, i - a);
+    if (i == null) return marks.address == null ? 0 : -Math.min(1, (t - a) / 700);   // 음수 = 백스윙 (카메라 창 움직임용)
+    if (t <= i) return (t - a) / Math.max(1, i - a);
     return 1 + (t - i) / 1000;
   };
   const at = (t) => {
@@ -239,9 +240,9 @@ export function createPose() {
 
 // 시험용 가짜 스윙 (목표 쪽에서 본 오른손잡이 옆모습, 공은 화면 오른쪽): u 0 어드레스 → 1 임팩트 → 1.6 피니시
 export function fakeBody(opt = {}) {
-  const { rise = -0.01, push = 0.01, bendUp = 0 } = opt;
+  const { rise = -0.01, push = 0.01, bendUp = 0, putt = false } = opt;
   return (u) => {
-    const k = Math.max(0, Math.min(1, u)), f = Math.max(0, Math.min(1, (u - 1) / 0.3));
+    const k = Math.max(0, Math.min(1, u)), f = putt ? 0 : Math.max(0, Math.min(1, (u - 1) / 0.3));
     const P = [];
     for (let i = 0; i < 33; i++) P.push({ x: 0.5, y: 0.5, v: 1 });
     const hx = 0.46 + push * k, hy = 0.55;
@@ -256,6 +257,11 @@ export function fakeBody(opt = {}) {
     P[LA] = { x: hx + 0.01, y: 0.92, v: 1 }; P[RA] = { x: hx + 0.01, y: 0.92, v: 1 };
     P[13] = { x: sx + 0.05, y: sy + 0.12, v: 1 }; P[14] = { x: sx + 0.06, y: sy + 0.12, v: 1 };
     P[LW] = { x: sx + 0.07, y: sy + 0.24, v: 1 }; P[RW] = { x: sx + 0.07, y: sy + 0.25, v: 1 };
+    if (u < 0 && !putt) {                         // 백스윙: 손이 뒤로·위로
+      const b = -u, wx = sx + 0.07 - 0.17 * b, wy = sy + 0.24 - 0.3 * b;
+      P[LW] = { x: wx, y: wy, v: 1 }; P[RW] = { x: wx + 0.01, y: wy + 0.01, v: 1 };
+      P[13] = { x: (sx + wx) / 2 + 0.03, y: (sy + wy) / 2 + 0.03, v: 1 }; P[14] = { x: (sx + wx) / 2 + 0.04, y: (sy + wy) / 2 + 0.04, v: 1 };
+    }
     return P;
   };
 }
