@@ -17,7 +17,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart }) {
         <section id="ck2"><b class="n">2</b><h4>채 방향</h4><p id="ck2t"></p>
           <div class="steps"><span id="ck2a">채 내리기</span><span id="ck2b">가로로 들기</span><span id="ck2c">오른쪽으로 기울이기</span></div><i class="st"></i></section>
         <section id="ck3"><b class="n">3</b><h4>시험 스윙</h4><p id="ck3t"></p><div id="ck3v" class="num"></div><i class="st"></i></section>
-        <section id="ck4"><b class="n">4</b><h4>카메라 <small>선택 · 정면에 두기</small></h4>
+        <section id="ck4"><b class="n">4</b><h4>카메라 <small>선택 · 패드를 목표 쪽에</small></h4>
           <canvas id="ckCam" width="240" height="180"></canvas><p id="ck4t"></p>
           <div class="row"><button class="btn" id="ckCamOn">카메라 켜기</button><button class="btn ghost" id="ckCamOff">안 쓰기</button></div><i class="st"></i></section>
         <section id="ck5"><b class="n">5</b><h4>코스 · 설정</h4>
@@ -101,7 +101,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart }) {
     if (S.cam === 'skip') mark('ck4', 'skip', '안 씀 (자세 분석 없이)');
     else if (cs === 'loading') mark('ck4', 'wait', '카메라 준비 중…');
     else if (cs === 'error') mark('ck4', 'todo', '카메라를 켜지 못했어요');
-    else if (cs === 'on') { const fb = pose.fullBody(); mark('ck4', fb.ok ? 'ok' : 'wait', fb.ok ? '전신 보임 · 자세 분석 켜짐' : fb.msg); }
+    else if (cs === 'on') { const fb = pose.fullBody(); mark('ck4', fb.ok ? 'ok' : 'wait', fb.ok ? '옆모습 전신 보임 · 자세 분석 켜짐' : fb.msg); }
     if (S.cam === 'want' && cs !== 'off') pose.draw($('ckCam'));
     const ready = S.conn && S.tilt && sw.length >= 2;
     $('ckGo').disabled = !(ready || again);

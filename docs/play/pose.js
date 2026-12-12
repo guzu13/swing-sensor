@@ -1,7 +1,8 @@
-// 정면 카메라 자세 분석 (MediaPipe 포즈, 영상은 이 기기 안에서만 처리하고 어디에도 보내지 않음)
+// 카메라 자세 분석 (MediaPipe 포즈, 영상은 이 기기 안에서만 처리하고 어디에도 보내지 않음)
+// 카메라 = 패드 = 목표 방향(스크린 자리). 그래서 골퍼는 옆모습으로 잡힌다 (목표 쪽에서 본 모습).
 // 흐름: start() 로 카메라 켜기 → 센서가 mark('address'|'impact'|'end') 를 알려 주면
-//       그 순간 장면을 찍어 두고, 끝나면 analyze() 가 몇 가지 지표를 계산한다.
-// 화면 좌표: 카메라 원본(좌우 반전 안 함). 오른손잡이는 몸 왼쪽 = 화면 오른쪽 = 목표 방향.
+//       그 순간 장면을 찍어 두고, 끝나면 analyze() 가 지표를 계산한다.
+// 화면 좌표: 카메라 원본. 공(가슴) 쪽이 화면 어느 쪽인지는 어드레스 때 코 위치로 스스로 판단한다.
 
 const VER = '0.10.14';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
@@ -9,7 +10,8 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/p
 // 관절 번호
 const NOSE = 0, LS = 11, RS = 12, LW = 15, RW = 16, LH = 23, RH = 24, LA = 27, RA = 28;
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [0, 11], [0, 12]];
-const SHOULDER_CM = 40;          // 어깨 너비를 40cm 로 보고 거리 환산 (대략)
+const TORSO_CM = 50;             // 골반~어깨 길이를 50cm 로 보고 거리 환산 (대략)
+const LK = 25, RK = 26;
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
@@ -72,8 +74,9 @@ export function createPose() {
   function fullBody() {
     const f = latest();
     if (!f || !f.p) return { ok: false, msg: '사람이 안 보여요' };
-    const need = [NOSE, LS, RS, LH, RH, LA, RA];
-    const out = need.some((i) => f.p[i].v < 0.5 || f.p[i].x < 0.02 || f.p[i].x > 0.98 || f.p[i].y < 0.02 || f.p[i].y > 0.98);
+    const seen = (i) => f.p[i].v >= 0.5 && f.p[i].x > 0.02 && f.p[i].x < 0.98 && f.p[i].y > 0.02 && f.p[i].y < 0.98;
+    // 옆모습은 한쪽 관절이 가려지기 쉬워서 좌우 중 하나만 보이면 됨
+    const out = !seen(NOSE) || !(seen(LS) || seen(RS)) || !(seen(LH) || seen(RH)) || !(seen(LA) || seen(RA));
     if (out) return { ok: false, msg: '머리부터 발끝까지 보이게' };
     const h = Math.max(f.p[LA].y, f.p[RA].y) - f.p[NOSE].y;
     if (h < 0.45) return { ok: false, msg: '조금 더 가까이' };
@@ -132,45 +135,56 @@ export function createPose() {
     if (kind === 'end') setTimeout(() => { marks.finish = performance.now(); shots.finish = snap(at(marks.finish)); }, 350);
   }
 
-  // 지표 계산. lefty: 왼손잡이, putt: 퍼팅
-  function analyze({ lefty = false, putt = false } = {}) {
+  // 지표 계산 (목표 쪽에서 본 옆모습). putt: 퍼팅
+  function analyze({ putt = false } = {}) {
     if (marks.address == null || marks.impact == null) return null;
-    const dirT = lefty ? -1 : 1;                       // 목표 방향 (화면 x)
     const p0 = at(marks.address), pi = at(marks.impact), pf = at(marks.finish ?? marks.impact + 600);
     if (!p0 || !pi) return null;
-    const shW = Math.abs(p0[LS].x - p0[RS].x) || 0.1, cm = (dx) => dx / shW * SHOULDER_CM;
-    const hip0 = mid(p0[LH], p0[RH]), sh0 = mid(p0[LS], p0[RS]);
+    const hip = (p) => mid(p[LH], p[RH]), sh = (p) => mid(p[LS], p[RS]);
+    const torso = Math.hypot(sh(p0).x - hip(p0).x, sh(p0).y - hip(p0).y) || 0.15;
+    const cm = (d) => d / torso * TORSO_CM;
+    const fwd = Math.sign(p0[NOSE].x - sh(p0).x) || 1;           // 공 쪽 (화면 x 방향)
+    // 상체 숙임: 골반→어깨 선이 세로에서 공 쪽으로 기운 각도
+    const bend = (p) => Math.atan2((sh(p).x - hip(p).x) * fwd, hip(p).y - sh(p).y) * 180 / Math.PI;
     const rows = [];
-    // 1) 머리 흔들림: 어드레스부터 임팩트까지 코가 옆으로 가장 많이 간 거리
-    let sway = 0;
-    const src = fake ? null : buf.filter((f) => f.p && f.t >= marks.address && f.t <= marks.impact);
-    const seq = src ? src.map((f) => f.p) : [0, 0.25, 0.5, 0.75, 1].map((u) => fake(u));
-    for (const p of seq) sway = Math.max(sway, Math.abs(cm(p[NOSE].x - p0[NOSE].x)));
-    const swayLim = putt ? 2 : 8;
-    rows.push({ k: '머리 고정', v: `${sway.toFixed(0)}cm`, ok: sway <= swayLim, tip: sway <= swayLim ? '' : '머리가 많이 움직였어요' });
+    const seq = fake ? [0, 0.25, 0.5, 0.75, 1].map((u) => fake(u)) : buf.filter((f) => f.p && f.t >= marks.address && f.t <= marks.impact).map((f) => f.p);
+    // 1) 머리 높이: 어드레스 대비 임팩트까지 가장 많이 들리거나 내려간 정도
+    let up = 0, down = 0, side = 0;
+    for (const p of seq) {
+      const dy = cm(p0[NOSE].y - p[NOSE].y);                      // + 들림
+      up = Math.max(up, dy); down = Math.max(down, -dy);
+      side = Math.max(side, Math.abs(cm(p[NOSE].x - p0[NOSE].x)));
+    }
+    const headLim = putt ? 2 : 6;
+    const head = up >= down ? up : -down;
+    rows.push({ k: '머리 높이', v: `${head >= 0 ? '+' : ''}${head.toFixed(0)}cm`, ok: Math.abs(head) <= headLim,
+      tip: head > headLim ? '머리가 들렸어요: 공을 끝까지 보세요' : head < -headLim ? '머리가 내려갔어요' : '' });
     if (putt) {
-      const hipMove = Math.abs(cm(mid(pi[LH], pi[RH]).x - hip0.x));
-      rows.push({ k: '몸 고정', v: `${hipMove.toFixed(0)}cm`, ok: hipMove <= 2, tip: hipMove <= 2 ? '' : '하체가 흔들렸어요' });
+      const move = Math.max(side, Math.abs(cm(hip(pi).x - hip(p0).x)));
+      rows.push({ k: '몸 고정', v: `${move.toFixed(0)}cm`, ok: move <= 2, tip: move <= 2 ? '' : '몸이 흔들렸어요' });
       return { rows, shots: { ...shots } };
     }
-    // 2) 체중 이동: 임팩트 때 골반이 목표 쪽으로 간 거리
-    const slide = cm((mid(pi[LH], pi[RH]).x - hip0.x) * dirT);
-    rows.push({ k: '체중 이동', v: `${slide >= 0 ? '+' : ''}${slide.toFixed(0)}cm`, ok: slide >= 2 && slide <= 18,
-      tip: slide < 2 ? '임팩트 때 왼쪽으로 체중을 더 실어요' : slide > 18 ? '골반이 너무 밀렸어요' : '' });
-    // 3) 척추 기울기 (임팩트): 목표 반대쪽으로 살짝 기울어야 좋음
-    const hipI = mid(pi[LH], pi[RH]), shI = mid(pi[LS], pi[RS]);
-    const tilt = Math.atan2(-(shI.x - hipI.x) * dirT, hipI.y - shI.y) * 180 / Math.PI;
-    rows.push({ k: '척추 기울기', v: `${tilt.toFixed(0)}°`, ok: tilt >= 3 && tilt <= 25, tip: tilt < 3 ? '상체가 목표 쪽으로 덮였어요' : tilt > 25 ? '상체가 뒤로 많이 누웠어요' : '' });
-    // 4) 피니시 균형: 골반이 앞발 위에 섰는지
+    // 2) 척추각 유지: 임팩트 때 상체가 일어났는지
+    const b0 = bend(p0), bi = bend(pi), keep = b0 - bi;
+    rows.push({ k: '척추각 유지', v: `${keep >= 0 ? '-' : '+'}${Math.abs(keep).toFixed(0)}°`, ok: Math.abs(keep) <= 8,
+      tip: keep > 8 ? '임팩트 때 상체가 일어났어요' : keep < -8 ? '상체가 더 숙여졌어요' : '' });
+    // 3) 골반 밀림(배치기): 임팩트 때 골반이 공 쪽으로 나온 거리
+    const push = cm((hip(pi).x - hip(p0).x) * fwd);
+    rows.push({ k: '골반 위치', v: `${push >= 0 ? '+' : ''}${push.toFixed(0)}cm`, ok: push <= 6,
+      tip: push > 6 ? '골반이 공 쪽으로 나왔어요 (엉덩이를 뒤에 두세요)' : '' });
+    // 4) 어드레스: 상체 숙임 · 무릎 굽힘
+    const knee = (h, k, a) => { const v1 = [h.x - k.x, h.y - k.y], v2 = [a.x - k.x, a.y - k.y]; return Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1)))) * 180 / Math.PI; };
+    const kv = (knee(p0[LH], p0[LK], p0[LA]) + knee(p0[RH], p0[RK], p0[RA])) / 2, flex = 180 - kv;
+    const addrOk = b0 >= 25 && b0 <= 50 && flex >= 10 && flex <= 40;
+    rows.push({ k: '어드레스', v: `숙임 ${b0.toFixed(0)}° · 무릎 ${flex.toFixed(0)}°`, ok: addrOk,
+      tip: b0 < 25 ? '상체를 조금 더 숙여요' : b0 > 50 ? '상체가 너무 숙여졌어요' : flex < 10 ? '무릎을 살짝 굽혀요' : flex > 40 ? '무릎을 덜 굽혀요' : '' });
+    // 5) 피니시: 몸이 목표(카메라)를 보도록 끝까지 돌았는지 — 어깨가 넓게 보이면 정면으로 돈 것
     if (pf) {
-      const lead = lefty ? pf[RA] : pf[LA], trail = lefty ? pf[LA] : pf[RA];
-      const stance = Math.abs(lead.x - trail.x) || shW;
-      const over = ((mid(pf[LH], pf[RH]).x - trail.x) * dirT) / stance;   // 0 뒷발 ~ 1 앞발
-      rows.push({ k: '피니시', v: `${Math.round(Math.max(0, Math.min(1.2, over)) * 100)}%`, ok: over >= 0.6, tip: over >= 0.6 ? '' : '피니시에서 앞발로 끝까지 올라서요' });
+      const turn = Math.abs(pf[LS].x - pf[RS].x) / torso;
+      const tall = bend(pf);
+      rows.push({ k: '피니시', v: turn >= 0.55 ? '목표 보기 ✓' : '덜 돌았어요', ok: turn >= 0.55 && tall < 25,
+        tip: turn < 0.55 ? '가슴이 목표를 볼 때까지 끝까지 돌아요' : tall >= 25 ? '피니시에서 일어서서 균형 잡아요' : '' });
     }
-    // 5) 스탠스 너비 (어드레스, 어깨 대비)
-    const st = Math.abs(p0[LA].x - p0[RA].x) / shW;
-    rows.push({ k: '스탠스', v: `어깨의 ${st.toFixed(1)}배`, ok: st >= 0.9 && st <= 1.7, tip: st < 0.9 ? '발을 조금 더 벌려요' : st > 1.7 ? '발을 조금 좁혀요' : '' });
     return { rows, shots: { ...shots } };
   }
 
@@ -183,21 +197,25 @@ export function createPose() {
   };
 }
 
-// 시험용 가짜 스윙 (오른손잡이 정면): 0 어드레스 → 1 임팩트 → 1.6 피니시
+// 시험용 가짜 스윙 (목표 쪽에서 본 오른손잡이 옆모습, 공은 화면 오른쪽): u 0 어드레스 → 1 임팩트 → 1.6 피니시
 export function fakeBody(opt = {}) {
-  const { sway = 0.01, slide = 0.04, tilt = 0.03 } = opt;
+  const { rise = 0.01, push = 0.015 } = opt;
   return (u) => {
-    const k = Math.max(0, Math.min(1, u)), f = Math.max(0, Math.min(1, (u - 1) / 0.6));
+    const k = Math.max(0, Math.min(1, u)), f = Math.max(0, Math.min(1, (u - 1) / 0.3));
     const P = [];
     for (let i = 0; i < 33; i++) P.push({ x: 0.5, y: 0.5, v: 1 });
-    const hx = 0.5 + slide * k + 0.05 * f, sx = hx - tilt * k + 0.04 * f;
-    P[NOSE] = { x: sx + sway * Math.sin(k * Math.PI), y: 0.18, v: 1 };
-    P[LS] = { x: sx + 0.07, y: 0.3, v: 1 }; P[RS] = { x: sx - 0.07, y: 0.3, v: 1 };
-    P[LH] = { x: hx + 0.05, y: 0.55, v: 1 }; P[RH] = { x: hx - 0.05, y: 0.55, v: 1 };
-    P[LA] = { x: 0.58, y: 0.92, v: 1 }; P[RA] = { x: 0.42, y: 0.92, v: 1 };
-    P[13] = { x: sx + 0.06, y: 0.42, v: 1 }; P[14] = { x: sx - 0.06, y: 0.42, v: 1 };
-    P[LW] = { x: 0.5, y: 0.55, v: 1 }; P[RW] = { x: 0.5, y: 0.56, v: 1 };
-    P[25] = { x: hx + 0.05, y: 0.74, v: 1 }; P[26] = { x: hx - 0.05, y: 0.74, v: 1 };
+    const hx = 0.46 + push * k, hy = 0.55;
+    // 상체 숙임: 어드레스 35° → 임팩트 33° → 피니시 거의 섬
+    const ang = (35 - 2 * k - 28 * f) * Math.PI / 180, L = 0.25;
+    const sx = hx + Math.sin(ang) * L, sy = hy - Math.cos(ang) * L - rise * k;
+    const sw = 0.02 + 0.16 * f;                            // 피니시에서 가슴이 카메라 쪽으로 → 어깨 넓게
+    P[NOSE] = { x: sx + 0.05 * Math.cos(f * 1.4), y: sy - 0.06, v: 1 };
+    P[LS] = { x: sx - sw / 2, y: sy, v: 1 }; P[RS] = { x: sx + sw / 2, y: sy + 0.005, v: 1 };
+    P[LH] = { x: hx - 0.01 - 0.04 * f, y: hy, v: 1 }; P[RH] = { x: hx + 0.01 + 0.04 * f, y: hy, v: 1 };
+    P[LK] = { x: hx + 0.05, y: 0.73, v: 1 }; P[RK] = { x: hx + 0.05, y: 0.73, v: 1 };
+    P[LA] = { x: hx + 0.01, y: 0.92, v: 1 }; P[RA] = { x: hx + 0.01, y: 0.92, v: 1 };
+    P[13] = { x: sx + 0.05, y: sy + 0.12, v: 1 }; P[14] = { x: sx + 0.06, y: sy + 0.12, v: 1 };
+    P[LW] = { x: sx + 0.07, y: sy + 0.24, v: 1 }; P[RW] = { x: sx + 0.07, y: sy + 0.25, v: 1 };
     return P;
   };
 }
