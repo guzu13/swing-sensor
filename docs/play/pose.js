@@ -15,6 +15,47 @@ const LK = 25, RK = 26;
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
+// 판정 기준 = 프로 스윙 585개(GolfDB 뒤쪽 옆모습 영상, CC BY-NC 4.0)를 같은 포즈 모델·같은 식으로 잰 분포
+//   good: 프로 10~90% 구간, warn: 5~95% 구간을 조금 넓힌 것. 밖이면 '고쳐요'.
+//   (뽑은 방법: tools/golfdb_pose.py → tools/golfdb_stats.py, 결과 tools/golfdb-stats.txt)
+const PRO = {
+  head: { good: [-13, 9], warn: [-17, 13], show: '-13~+9cm' },
+  keep: { good: [-11, 7], warn: [-15, 11], show: '-7~+11°' },     // 값 표시 부호가 반대(-는 일어남)라 범위도 뒤집어 보여 줌
+  push: { good: [-6, 7], warn: [-10, 10], show: '-6~+7cm' },
+  bend: { good: [16, 28], warn: [12, 32], show: '16~28°' },
+  flex: { good: [7, 25], warn: [4, 30], show: '7~25°' },
+  turn: { good: [0.3, 9], warn: [0.2, 9], show: '' },
+  tall: { good: [-99, 22], warn: [-99, 27], show: '22° 이하' },
+};
+// 퍼팅은 자료가 없어 일반 기준
+const PUTT = { head: { good: [-99, 2], warn: [-99, 4], show: '2cm 이하' }, body: { good: [-99, 2], warn: [-99, 4], show: '2cm 이하' } };
+function grade(x, t) {
+  const [g0, g1] = t.good, [w0, w1] = t.warn;
+  if (x >= g0 && x <= g1) return { lv: 0, sev: 0, dir: 0 };
+  const dir = x > g1 ? 1 : -1;
+  const over = dir > 0 ? (x - g1) / (w1 - g1 || 1) : (g0 - x) / (g0 - w0 || 1);
+  return { lv: over <= 1 ? 1 : 2, sev: over, dir };
+}
+// 가장 먼저 고칠 한 가지 + 연습법
+const COACH = {
+  keep: { t: '척추각 지키기', d: '엉덩이 뒤에 의자를 두고, 임팩트까지 엉덩이가 의자에 닿은 채로 빈 스윙 10번' },
+  push: { t: '엉덩이는 뒤에', d: '엉덩이 뒤에 의자를 두고, 임팩트까지 엉덩이가 의자에 닿은 채로 빈 스윙 10번' },
+  head: { t: '머리 높이 지키기', d: '공 뒤 바닥 한 점을 임팩트가 지나갈 때까지 보고 있기. 하프 스윙부터' },
+  bend: { t: '어드레스 다시 잡기', d: '채를 허벅지 앞에 대고, 엉덩이를 뒤로 빼며 고관절에서 숙이기. 팔은 어깨 아래로 툭' },
+  flex: { t: '무릎은 살짝만', d: '무릎은 앉는 느낌이 아니라 "살짝 풀기". 체중은 발 앞쪽 가운데' },
+  turn: { t: '끝까지 돌기', d: '피니시에서 배꼽이 목표를 보게, 오른발 뒤꿈치 들고 3초 버티기' },
+  tall: { t: '피니시에서 일어서기', d: '피니시에서 몸을 세우고 3초 버티기. 버틸 수 있는 세기로만' },
+  body: { t: '하체 고정', d: '무릎을 살짝 조이고 어깨만 시계추처럼. 1m 퍼팅 10번' },
+};
+// 같은 연습법이 겹치면(척추각·골반) 한 번만
+function finishResult(rows, putt) {
+  const bad = rows.filter((r) => r.lv).sort((a, b) => b.sev - a.sev);
+  const top = bad[0];
+  const focus = top ? { ...COACH[top.id], why: top.tip } : null;
+  const score = Math.round(100 * rows.filter((r) => !r.lv).length / rows.length);
+  return { rows, focus, score, putt };
+}
+
 export function createPose() {
   let video = null, stream = null, lm = null, running = false, lastT = -1;
   const buf = [];                 // { t, p: 관절[] } 최근 8초
@@ -138,7 +179,10 @@ export function createPose() {
   // 지표 계산 (목표 쪽에서 본 옆모습). putt: 퍼팅
   function analyze({ putt = false } = {}) {
     if (marks.address == null || marks.impact == null) return null;
-    const p0 = at(marks.address), pi = at(marks.impact), pf = at(marks.finish ?? marks.impact + 600);
+    // 가로세로 비율 보정 (카메라 4:3 이면 x 를 4/3 배) — 각도가 틀어지지 않게
+    const asp = fake || !video || !video.videoHeight ? 1 : video.videoWidth / video.videoHeight;
+    const sq = (p) => p && p.map((q) => ({ x: q.x * asp, y: q.y, v: q.v }));
+    const p0 = sq(at(marks.address)), pi = sq(at(marks.impact)), pf = sq(at(marks.finish ?? marks.impact + 600));
     if (!p0 || !pi) return null;
     const hip = (p) => mid(p[LH], p[RH]), sh = (p) => mid(p[LS], p[RS]);
     const torso = Math.hypot(sh(p0).x - hip(p0).x, sh(p0).y - hip(p0).y) || 0.15;
@@ -146,46 +190,42 @@ export function createPose() {
     const fwd = Math.sign(p0[NOSE].x - sh(p0).x) || 1;           // 공 쪽 (화면 x 방향)
     // 상체 숙임: 골반→어깨 선이 세로에서 공 쪽으로 기운 각도
     const bend = (p) => Math.atan2((sh(p).x - hip(p).x) * fwd, hip(p).y - sh(p).y) * 180 / Math.PI;
-    const rows = [];
-    const seq = fake ? [0, 0.25, 0.5, 0.75, 1].map((u) => fake(u)) : buf.filter((f) => f.p && f.t >= marks.address && f.t <= marks.impact).map((f) => f.p);
-    // 1) 머리 높이: 어드레스 대비 임팩트까지 가장 많이 들리거나 내려간 정도
+    const seq = (fake ? [0, 0.25, 0.5, 0.75, 1].map((u) => fake(u)) : buf.filter((f) => f.p && f.t >= marks.address && f.t <= marks.impact).map((f) => f.p)).map(sq);
     let up = 0, down = 0, side = 0;
     for (const p of seq) {
       const dy = cm(p0[NOSE].y - p[NOSE].y);                      // + 들림
       up = Math.max(up, dy); down = Math.max(down, -dy);
       side = Math.max(side, Math.abs(cm(p[NOSE].x - p0[NOSE].x)));
     }
-    const headLim = putt ? 2 : 6;
-    const head = up >= down ? up : -down;
-    rows.push({ k: '머리 높이', v: `${head >= 0 ? '+' : ''}${head.toFixed(0)}cm`, ok: Math.abs(head) <= headLim,
-      tip: head > headLim ? '머리가 들렸어요: 공을 끝까지 보세요' : head < -headLim ? '머리가 내려갔어요' : '' });
+    const rows = [];
+    const add = (id, k, v, x, t, fix) => { const g = grade(x, t); rows.push({ id, k, v, lv: g.lv, sev: g.sev, pro: t.show, tip: g.lv ? fix(g.dir) : '' }); };
     if (putt) {
+      add('head', '머리 고정', `${Math.max(up, down).toFixed(0)}cm`, Math.max(up, down), PUTT.head, () => '머리가 움직였어요');
       const move = Math.max(side, Math.abs(cm(hip(pi).x - hip(p0).x)));
-      rows.push({ k: '몸 고정', v: `${move.toFixed(0)}cm`, ok: move <= 2, tip: move <= 2 ? '' : '몸이 흔들렸어요' });
-      return { rows, shots: { ...shots } };
+      add('body', '몸 고정', `${move.toFixed(0)}cm`, move, PUTT.body, () => '몸이 흔들렸어요');
+      return { ...finishResult(rows, true), shots: { ...shots } };
     }
-    // 2) 척추각 유지: 임팩트 때 상체가 일어났는지
+    // 1) 머리: 프로도 다운스윙에서 조금 내려간다. 들리는 것과 많이 내려가는 것만 본다
+    const headV = up >= down ? up : -down;
+    add('head', '머리 높이', `${headV >= 0 ? '+' : ''}${headV.toFixed(0)}cm`, headV, PRO.head, (d) => (d > 0 ? '머리가 들렸어요' : '머리가 많이 숙여졌어요'));
+    // 2) 척추각 유지 (얼리 익스텐션): 어드레스 숙임 - 임팩트 숙임
     const b0 = bend(p0), bi = bend(pi), keep = b0 - bi;
-    rows.push({ k: '척추각 유지', v: `${keep >= 0 ? '-' : '+'}${Math.abs(keep).toFixed(0)}°`, ok: Math.abs(keep) <= 8,
-      tip: keep > 8 ? '임팩트 때 상체가 일어났어요' : keep < -8 ? '상체가 더 숙여졌어요' : '' });
-    // 3) 골반 밀림(배치기): 임팩트 때 골반이 공 쪽으로 나온 거리
+    add('keep', '척추각 유지', `${keep >= 0 ? '-' : '+'}${Math.abs(keep).toFixed(0)}°`, keep, PRO.keep, (d) => (d > 0 ? '임팩트 때 상체가 일어났어요' : '상체가 더 숙여졌어요'));
+    // 3) 골반 밀림 (배치기)
     const push = cm((hip(pi).x - hip(p0).x) * fwd);
-    rows.push({ k: '골반 위치', v: `${push >= 0 ? '+' : ''}${push.toFixed(0)}cm`, ok: push <= 6,
-      tip: push > 6 ? '골반이 공 쪽으로 나왔어요 (엉덩이를 뒤에 두세요)' : '' });
-    // 4) 어드레스: 상체 숙임 · 무릎 굽힘
+    add('push', '골반 위치', `${push >= 0 ? '+' : ''}${push.toFixed(0)}cm`, push, PRO.push, (d) => (d > 0 ? '골반이 공 쪽으로 나왔어요' : '골반이 뒤로 빠졌어요'));
+    // 4) 어드레스 숙임 · 무릎
     const knee = (h, k, a) => { const v1 = [h.x - k.x, h.y - k.y], v2 = [a.x - k.x, a.y - k.y]; return Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1)))) * 180 / Math.PI; };
-    const kv = (knee(p0[LH], p0[LK], p0[LA]) + knee(p0[RH], p0[RK], p0[RA])) / 2, flex = 180 - kv;
-    const addrOk = b0 >= 25 && b0 <= 50 && flex >= 10 && flex <= 40;
-    rows.push({ k: '어드레스', v: `숙임 ${b0.toFixed(0)}° · 무릎 ${flex.toFixed(0)}°`, ok: addrOk,
-      tip: b0 < 25 ? '상체를 조금 더 숙여요' : b0 > 50 ? '상체가 너무 숙여졌어요' : flex < 10 ? '무릎을 살짝 굽혀요' : flex > 40 ? '무릎을 덜 굽혀요' : '' });
-    // 5) 피니시: 몸이 목표(카메라)를 보도록 끝까지 돌았는지 — 어깨가 넓게 보이면 정면으로 돈 것
+    const flex = 180 - (knee(p0[LH], p0[LK], p0[LA]) + knee(p0[RH], p0[RK], p0[RA])) / 2;
+    add('bend', '어드레스 숙임', `${b0.toFixed(0)}°`, b0, PRO.bend, (d) => (d > 0 ? '상체가 많이 숙여졌어요' : '상체가 서 있어요'));
+    add('flex', '무릎 굽힘', `${flex.toFixed(0)}°`, flex, PRO.flex, (d) => (d > 0 ? '무릎이 많이 굽었어요' : '무릎이 펴져 있어요'));
+    // 5) 피니시: 다 돌았는지 (어깨가 넓게 보임) · 일어섰는지
     if (pf) {
       const turn = Math.abs(pf[LS].x - pf[RS].x) / torso;
-      const tall = bend(pf);
-      rows.push({ k: '피니시', v: turn >= 0.55 ? '목표 보기 ✓' : '덜 돌았어요', ok: turn >= 0.55 && tall < 25,
-        tip: turn < 0.55 ? '가슴이 목표를 볼 때까지 끝까지 돌아요' : tall >= 25 ? '피니시에서 일어서서 균형 잡아요' : '' });
+      add('turn', '피니시 회전', turn >= 0.3 ? '다 돎' : '덜 돎', turn, PRO.turn, () => '몸이 덜 돌았어요');
+      add('tall', '피니시 자세', `${bend(pf).toFixed(0)}°`, bend(pf), PRO.tall, () => '피니시에서 상체가 숙여져 있어요');
     }
-    return { rows, shots: { ...shots } };
+    return { ...finishResult(rows, false), shots: { ...shots } };
   }
 
   return {
@@ -199,20 +239,20 @@ export function createPose() {
 
 // 시험용 가짜 스윙 (목표 쪽에서 본 오른손잡이 옆모습, 공은 화면 오른쪽): u 0 어드레스 → 1 임팩트 → 1.6 피니시
 export function fakeBody(opt = {}) {
-  const { rise = 0.01, push = 0.015 } = opt;
+  const { rise = -0.01, push = 0.01, bendUp = 0 } = opt;
   return (u) => {
     const k = Math.max(0, Math.min(1, u)), f = Math.max(0, Math.min(1, (u - 1) / 0.3));
     const P = [];
     for (let i = 0; i < 33; i++) P.push({ x: 0.5, y: 0.5, v: 1 });
     const hx = 0.46 + push * k, hy = 0.55;
     // 상체 숙임: 어드레스 35° → 임팩트 33° → 피니시 거의 섬
-    const ang = (35 - 2 * k - 28 * f) * Math.PI / 180, L = 0.25;
+    const ang = (22 - 2 * k - 14 * f + bendUp * k) * Math.PI / 180, L = 0.25;
     const sx = hx + Math.sin(ang) * L, sy = hy - Math.cos(ang) * L - rise * k;
     const sw = 0.02 + 0.16 * f;                            // 피니시에서 가슴이 카메라 쪽으로 → 어깨 넓게
     P[NOSE] = { x: sx + 0.05 * Math.cos(f * 1.4), y: sy - 0.06, v: 1 };
     P[LS] = { x: sx - sw / 2, y: sy, v: 1 }; P[RS] = { x: sx + sw / 2, y: sy + 0.005, v: 1 };
     P[LH] = { x: hx - 0.01 - 0.04 * f, y: hy, v: 1 }; P[RH] = { x: hx + 0.01 + 0.04 * f, y: hy, v: 1 };
-    P[LK] = { x: hx + 0.05, y: 0.73, v: 1 }; P[RK] = { x: hx + 0.05, y: 0.73, v: 1 };
+    P[LK] = { x: hx + 0.03, y: 0.73, v: 1 }; P[RK] = { x: hx + 0.03, y: 0.73, v: 1 };
     P[LA] = { x: hx + 0.01, y: 0.92, v: 1 }; P[RA] = { x: hx + 0.01, y: 0.92, v: 1 };
     P[13] = { x: sx + 0.05, y: sy + 0.12, v: 1 }; P[14] = { x: sx + 0.06, y: sy + 0.12, v: 1 };
     P[LW] = { x: sx + 0.07, y: sy + 0.24, v: 1 }; P[RW] = { x: sx + 0.07, y: sy + 0.25, v: 1 };

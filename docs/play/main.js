@@ -111,11 +111,13 @@ function poseEnd() {
   setTimeout(showPose, 500);
 }
 function showPose() {
-  const r = pose.analyze({ lefty: LEFTY(), putt: poseShotPutt });
+  const r = pose.analyze({ putt: poseShotPutt });
   if (!r) return;
   const c = $('poseCard');
-  c.innerHTML = `<div class="hd">${poseShotPutt ? 'PUTTING' : 'SWING'} 자세</div><div class="shots"></div>` +
-    r.rows.map((x) => `<div class="r"><span class="m ${x.ok ? 'ok' : 'no'}">${x.ok ? '✓' : '!'}</span>${x.k}<b>${x.v}</b></div>${x.tip ? `<div class="tip">${x.tip}</div>` : ''}`).join('');
+  const mk = ['✓', '!', '✕'], cl = ['ok', 'no', 'bad'];
+  c.innerHTML = `<div class="hd">${poseShotPutt ? 'PUTTING' : 'SWING'} 자세<span class="sc">${r.score}<small>점</small></span></div><div class="shots"></div>` +
+    r.rows.map((x) => `<div class="r"><span class="m ${cl[x.lv]}">${mk[x.lv]}</span>${x.k}${x.pro ? `<i>프로 ${x.pro}</i>` : ''}<b>${x.v}</b></div>${x.tip ? `<div class="tip">${x.tip}</div>` : ''}`).join('') +
+    (r.focus ? `<div class="focus"><em>이번 샷 한 가지 · ${r.focus.t}</em>${r.focus.d}</div>` : '<div class="focus good"><em>프로 범위 안이에요</em>지금 자세 그대로!</div>');
   const box = c.querySelector('.shots');
   for (const [k, n] of [['address', '어드레스'], ['impact', '임팩트'], ['finish', '피니시']]) {
     const cv = r.shots[k]; if (!cv) continue;
@@ -726,7 +728,7 @@ function step(dt) {
 
 await view.ready;
 const firstHole = Math.max(0, Math.min(HOLES.length - 1, (+params.get('hole') || 1) - 1));   // ?hole=4 로 바로 그 홀부터
-if (params.has('posetest')) pose.setFake(fakeBody(params.get('posetest') === 'bad' ? { rise: 0.06, push: 0.06 } : {}));        // 카메라 없이 자세 카드 시험
+if (params.has('posetest')) pose.setFake(fakeBody(params.get('posetest') === 'bad' ? { rise: 0.04, push: 0.05, bendUp: -12 } : {}));        // 카메라 없이 자세 카드 시험
 if (!DEMO && !TEST && !params.has('nocheck')) {
   const demo = params.has('checkdemo') ? { camOn: () => pose.setFake(fakeBody()) } : null;
   check = createCheck({ sfx, pose, courses: COURSES, courseId: COURSE_ID, onStart: () => startHole(firstHole), demo });

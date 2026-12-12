@@ -1,0 +1,12 @@
+# GolfDB 뒤쪽 옆모습(down-the-line) 프로 스윙 585개, MediaPipe pose_landmarker_lite, 골반~어깨 = 50cm 환산
+# 자료: McNally et al., GolfDB (CVPR Workshops 2019), CC BY-NC 4.0 — 영상은 저장소에 넣지 않고 숫자만 씀
+swings used 585 of 585
+head     n=585 p5= -15.8 p10= -13.0 p25= -10.0 med=  -6.7 p75=   5.1 p90=   9.0 p95=  10.9
+headUp   n=585 p5=   0.0 p10=   0.0 p25=   1.1 med=   3.2 p75=   6.1 p90=   9.1 p95=  11.0
+headDown n=585 p5=   0.7 p10=   1.8 p25=   3.9 med=   6.8 p75=  10.0 p90=  13.0 p95=  15.8
+keep     n=585 p5= -13.9 p10= -10.6 p25=  -6.0 med=  -0.7 p75=   4.1 p90=   6.9 p95=   9.7
+push     n=585 p5=  -9.0 p10=  -5.7 p25=  -2.1 med=   1.4 p75=   4.4 p90=   6.9 p95=   8.5
+bend     n=585 p5=  13.1 p10=  16.3 p25=  19.4 med=  22.6 p75=  25.6 p90=  28.2 p95=  30.0
+flex     n=585 p5=   5.2 p10=   7.5 p25=  11.5 med=  15.3 p75=  19.5 p90=  24.6 p95=  28.5
+turn     n=584 p5=   0.2 p10=   0.3 p25=   0.4 med=   0.4 p75=   0.5 p90=   0.5 p95=   0.6
+finBend  n=584 p5=   5.2 p10=   7.4 p25=  10.9 med=  14.4 p75=  17.9 p90=  22.1 p95=  25.3

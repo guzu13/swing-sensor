@@ -10,3 +10,4 @@ record/sfx-log.json
 sfx-src/
 record/*.log
 record/frames-*/
+golfdb-src/

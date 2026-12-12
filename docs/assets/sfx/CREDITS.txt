@@ -8,3 +8,7 @@ cheer.mp3               Pixabay "Crowd Cheer and Applause" (Pixabay Content Lice
 groan.mp3               Pixabay "Crowd Disappointment Reaction" (Pixabay Content License)
 clap.mp3                Wikimedia Commons "277021 sandermotions applause-2.wav" - Sandermotions (CC0)
 polite.mp3              Wikimedia Commons "Applause i.ogg" - thore (Public domain)
+
+[자세 판정 기준]
+GolfDB: A Video Database for Golf Swing Sequencing — McNally, Vats, Pinto, Dulhanty, McPhee, Wong (CVPR Workshops 2019), CC BY-NC 4.0.
+뒤쪽 옆모습 프로 스윙 585개를 포즈 모델로 재서 범위(숫자)만 사용. 영상은 포함하지 않음.
