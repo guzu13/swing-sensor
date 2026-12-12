@@ -1,6 +1,6 @@
 // 코스 자료와 바닥 판정. 좌표: z 앞, 단위 m (화면에서 +x 는 왼쪽).
 import { OSM_HOLES } from './osm-holes.js';
-export const HOLES = [
+const SOL = [
   {
     no: 1, par: 4, name: '솔바람 1번',
     tee: [0, 0], line: [[0, 0], [0, 200], [22, 322]],
@@ -25,8 +25,13 @@ export const HOLES = [
     bunkers: [[-17, 252, 7], [13, 236, 6], [-33, 431, 5], [-63, 451, 5]],
     water: [[-4, 340, 13]], wind: [1.2, -0.6], slope: [0.016, 0.014],
   },
-  ...OSM_HOLES,      // 실제 골프장 (오픈스트리트맵)
 ];
+// 코스 고르기: ?course=sol|southcape, 없으면 지난번 고른 코스 (데모·녹화는 솔바람)
+export const COURSES = { southcape: { name: '사우스케이프 18홀', holes: OSM_HOLES }, sol: { name: '솔바람 3홀', holes: SOL } };
+const _q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const _saved = typeof localStorage !== 'undefined' ? localStorage.getItem('golfCourse') : null;
+export const COURSE_ID = COURSES[_q.get('course')] ? _q.get('course') : (_q.has('demo') || _q.has('record')) ? 'sol' : COURSES[_saved] ? _saved : 'southcape';
+export const HOLES = COURSES[COURSE_ID].holes;
 
 // 중심선까지 거리(d), 중심선을 따라 간 거리(s), 오른쪽 + / 왼쪽 - (side)
 export function lineInfo(h, x, z) {
@@ -168,15 +173,15 @@ export function waterBed(h, w) {
 export const waterLevel = (h, w) => waterBed(h, w) + 0.45;
 const _tb = {}, _gb = {};
 function heightTeeBase(h) {
-  if (_tb[h.no] == null) { const n = vnoise(h.no * 13 + 1); _tb[h.no] = (n(h.tee[0] / 70, h.tee[1] / 70) * 2.2 * 0.45 + n(h.tee[0] / 26 + 40, h.tee[1] / 26) * 0.7 * 0.45) * (h.osm ? 0.45 : 1); }
-  return _tb[h.no];
+  if (_tb[h.name] == null) { const n = vnoise(h.no * 13 + 1); _tb[h.name] = (n(h.tee[0] / 70, h.tee[1] / 70) * 2.2 * 0.45 + n(h.tee[0] / 26 + 40, h.tee[1] / 26) * 0.7 * 0.45) * (h.osm ? 0.45 : 1); }
+  return _tb[h.name];
 }
 function greenBase(h) {
-  if (_gb[h.no] == null) {
+  if (_gb[h.name] == null) {
     const n = vnoise(h.no * 13 + 1), [gx, gz] = h.green, li = lineInfo(h, gx, gz);
-    _gb[h.no] = (n(gx / 70, gz / 70) * 2.2 + n(gx / 26 + 40, gz / 26) * 0.7) * 0.45 * (h.osm ? 0.45 : 1) - (h.osm ? 0 : li.s * 0.006) + 0.3;
+    _gb[h.name] = (n(gx / 70, gz / 70) * 2.2 + n(gx / 26 + 40, gz / 26) * 0.7) * 0.45 * (h.osm ? 0.45 : 1) - (h.osm ? 0 : li.s * 0.006) + 0.3;
   }
-  return _gb[h.no];
+  return _gb[h.name];
 }
 // 경사 (dh/dx, dh/dz)
 export function gradAt(h, x, z) {

@@ -131,7 +131,7 @@
   #card.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   #card h3 { margin: 0; padding: 14px 22px; font-family: var(--f-title); font-weight: 400; font-size: 26px; background: linear-gradient(90deg, #17a25a, #0d5f35); letter-spacing: 1px; }
   #card table { border-collapse: collapse; font-size: 18px; margin: 14px 20px 18px; }
-  #card td, #card th { padding: 9px 16px; text-align: center; min-width: 62px; border-bottom: 1px solid var(--line); }
+  #card td, #card th { padding: 8px 10px; text-align: center; min-width: 50px; border-bottom: 1px solid var(--line); }
   #card th { font-size: 13px; color: var(--ink2); font-weight: 800; letter-spacing: 1px; }
   #card td { font: 700 26px var(--f-num); }
   #card tr td:first-child, #card tr th:first-child { text-align: left; font: 800 13px var(--f-body); color: var(--ink2); letter-spacing: 1px; }
@@ -144,6 +144,52 @@
   #pipT { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font: 800 15px var(--f-body); color: #fff; text-shadow: 0 1px 4px #000; }
   #tag { left: 198px; bottom: 64px; font-size: 12px; color: var(--ink2); }
   #testBtn { padding: 6px 12px; font-size: 13px; }
+
+  /* 장비 점검 */
+  #check { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(6,20,14,.72), rgba(3,10,7,.92)); }
+  #check.show { display: flex; }
+  #check .ck { width: min(1120px, 94vw); padding: 22px 26px 18px; }
+  #check .ckHd .kick { font: 800 13px var(--f-num); letter-spacing: 6px; color: var(--gold); }
+  #check .ckHd h2 { margin: 2px 0 14px; font: 400 34px var(--f-title); }
+  #check .ckGrid { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto; gap: 12px; }
+  #check section { position: relative; padding: 14px 16px 14px 52px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); min-height: 108px; }
+  #check section.ok { border-color: rgba(47,210,122,.7); box-shadow: inset 0 0 0 1px rgba(47,210,122,.3); }
+  #check section.wait { border-color: rgba(255,200,61,.55); }
+  #check section.skip { opacity: .7; }
+  #check #ck4 { grid-row: span 2; }
+  #check #ck5 { grid-column: span 2; }
+  #check .n { position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 800 15px var(--f-num); background: rgba(255,255,255,.12); }
+  #check section.ok .n { background: var(--green); color: #06100b; }
+  #check h4 { margin: 2px 0 6px; font-size: 18px; } #check h4 small { font-size: 12px; color: var(--ink2); font-weight: 600; margin-left: 6px; }
+  #check p { margin: 0; font-size: 14px; color: var(--ink2); line-height: 1.5; } #check p b { color: #fff; } #check .code { color: var(--gold); font: 800 20px var(--f-num); letter-spacing: 3px; }
+  #check .steps { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  #check .steps span { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--ink2); }
+  #check .steps span.ok { background: rgba(47,210,122,.25); color: #fff; }
+  #check #ck3v { margin-top: 6px; font: 800 24px var(--f-num); } #check #ck3v small { font-size: 12px; color: var(--ink2); margin-left: 2px; }
+  #check canvas { display: block; width: 100%; max-width: 300px; aspect-ratio: 4/3; border-radius: 10px; margin: 6px 0 8px; background: #0b1712; }
+  #check .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  #check .btn.ghost { background: transparent; }
+  #check .btn.chip { font-size: 14px; padding: 7px 14px; border-radius: 999px; } #check .btn.chip.on { background: var(--green-d); border-color: var(--green); }
+  #check label { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; font-size: 15px; }
+  #check .ckFt { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  #check #ckMsg { flex: 1; color: var(--ink2); font-size: 14px; }
+  #check .btn.go { font-size: 19px; padding: 12px 26px; background: linear-gradient(180deg, #35d985, #13914c); }
+  #check .btn.go:disabled { opacity: .4; filter: grayscale(1); }
+  /* 카메라 창 · 자세 카드 */
+  #cam { left: 16px; top: 132px; width: 208px; padding: 6px; }
+  #cam canvas { display: block; width: 100%; border-radius: 9px; }
+  #cam .lbl { position: absolute; left: 14px; top: 11px; font: 800 11px var(--f-num); letter-spacing: 2px; color: #fff; text-shadow: 0 1px 3px #000; }
+  #poseCard { left: 236px; top: 132px; width: 330px; padding: 10px 12px; opacity: 0; transform: translateX(-10px); transition: all .3s; pointer-events: none; }
+  #poseCard.show { opacity: 1; transform: none; }
+  #poseCard .hd { font: 800 12px var(--f-num); letter-spacing: 3px; color: var(--gold); margin-bottom: 6px; }
+  #poseCard .shots { display: flex; gap: 6px; margin-bottom: 8px; }
+  #poseCard .shots div { flex: 1; text-align: center; font-size: 11px; color: var(--ink2); }
+  #poseCard .shots canvas { width: 100%; border-radius: 6px; display: block; margin-bottom: 2px; }
+  #poseCard .r { display: flex; align-items: baseline; gap: 8px; font-size: 14px; padding: 3px 0; border-top: 1px solid var(--line); }
+  #poseCard .r b { font: 700 16px var(--f-num); margin-left: auto; } #poseCard .r .m { width: 18px; text-align: center; font-weight: 800; }
+  #poseCard .r .m.ok { color: var(--green); } #poseCard .r .m.no { color: var(--gold); }
+  #poseCard .tip { font-size: 12px; color: var(--gold); padding: 0 0 2px 26px; }
+  #card .half + .half { border-top: 2px solid var(--line); }
 </style>
 </head>
 <body>
@@ -152,7 +198,7 @@
 <div class="hud panel" id="holeBox">
   <div class="no"><small>HOLE</small><b id="hNo">1</b></div>
   <div class="info">
-    <div class="top"><span class="par">PAR <i id="hPar">4</i></span><span class="num" style="font-size:17px;font-weight:700;color:#fff"><span id="hLen">330</span>m</span><span id="hName">솔바람</span></div>
+    <div class="top"><span class="par">PAR <i id="hPar">4</i></span><span class="num" style="font-size:17px;font-weight:700;color:#fff"><span id="hLen">-</span>m</span><span id="hName"></span></div>
     <div class="remain"><span><b id="hStroke" class="num" style="font-size:22px">1</b>타째</span><span style="margin-left:8px">남은 거리</span><b class="num" id="hRemain">330</b><span>m</span></div>
     <div><span class="chip lie-tee" id="hLie">티</span></div>
   </div>
@@ -213,6 +259,9 @@
 <div id="banner"><div class="rib"><span class="pre" id="bPre"></span><div id="bT"></div><div id="bS"></div></div></div>
 <div class="hud panel" id="card"><h3>스코어카드</h3><table id="cardT"></table></div>
 <div class="hud" id="tag"></div>
+<div class="hud panel hide" id="cam"><span class="lbl">CAMERA</span><canvas id="camC" width="240" height="180"></canvas></div>
+<div class="hud panel" id="poseCard"></div>
+<div id="check"></div>
 
 <script src="lib/peerjs.min.js"></script>
 <script src="link.js"></script>

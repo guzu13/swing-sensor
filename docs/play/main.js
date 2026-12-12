@@ -1,16 +1,19 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js';
 import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js';
 import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js';
 import { createView } from './scene.js';
 import { createSfx } from './sfx.js';
+import { createPose, fakeBody } from './pose.js';
+import { createCheck } from './check.js';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
 const DEMO = params.has('demo') || RECORD;
 const TEST = params.has('test');
-const AIM_FLIP = localStorage.getItem('golfAimFlip') === '1' ? -1 : 1;   // 기울기 방향 반대로 쓰고 싶을 때
+const aimFlip = () => (localStorage.getItem('golfAimFlip') === '1' ? -1 : 1);   // 기울기 방향 반대로 (점검 화면에서 자동으로 맞춤)
+const LEFTY = () => localStorage.getItem('golfLefty') === '1';
 const $ = (id) => document.getElementById(id);
 const PX = 0.3;
 const GIMME = 1.0;
@@ -21,6 +24,8 @@ const det = new SwingDetector();
 const rand = rng(2026);
 const sfx = createSfx({ clock: () => now, record: RECORD });
 window.__sfx = sfx;
+const pose = createPose();
+window.__pose = pose;
 
 // ── 게임 시간 · 예약 ──
 let now = 0;
@@ -45,15 +50,18 @@ const clubKind = (id) => (id === 'PT' ? 'putter' : id === 'DR' || id === '3W' ? 
 // ── 센서 ──
 let fakeQ = [];
 let sensorOn = false;
+let check = null, lastSt = null;
 function onSample(s) {
+  if (check && check.isOpen) return check.onSample(s);
   const evs = det.push(s);
+  for (const ev of evs) if (ev.type === 'end') poseEnd();
   G.rate = Math.hypot(s[4], s[5], s[6]);
   if (G.rate > 120) G.face = Math.max(-12, Math.min(12, (s[6] / (Math.abs(s[4]) || 1)) * 30));
   if (G.mode !== 'address') return;
   for (const ev of evs) {
-    if (ev.type === 'ready') setStatus('ok', isPutt() ? '준비 완료 · 퍼팅하세요' : '준비 완료 · 스윙!');
+    if (ev.type === 'ready') { setStatus('ok', isPutt() ? '준비 완료 · 퍼팅하세요' : '준비 완료 · 스윙!'); poseMark('address'); }
     if (ev.type === 'down') sfx.play('whoosh', { speed: 40 });
-    if (ev.type === 'impact') { G.swingT = now; shoot(swingToShot(ev)); }
+    if (ev.type === 'impact') { G.swingT = now; poseMark('impact'); shoot(swingToShot(ev)); }
     if (ev.type === 'practice') {
       const head = ev.peak * D2R * clubById(G.club).R;
       toast(`연습 스윙 · 헤드 <b>${head.toFixed(1)}</b> m/s`);
@@ -67,7 +75,7 @@ function onSample(s) {
 }
 // 채를 가로로 들고 기울이면 그 쪽으로 조준이 돈다 (5° 안은 멈춤, 많이 기울일수록 빨리)
 function aimByTilt(roll, dt) {
-  const r = roll * AIM_FLIP;
+  const r = roll * aimFlip();
   G.roll = r;
   const a = Math.abs(r);
   const maxRate = isPutt() ? 2.5 : 6;
@@ -82,11 +90,42 @@ if (!DEMO) {
     $('dot').className = 'dot ' + (sensorOn ? 'ok' : st.online ? 'wait' : '');
     $('conn').innerHTML = sensorOn ? '센서 연결됨' : `센서 코드 <b id="code">${st.code || '----'}</b>`;
     if (G.mode === 'address') addressStatus();
+    lastSt = st; if (check) check.onStatus(st);
   });
 } else {
   $('codeBox').classList.add('hide');
   $('tag').textContent = RECORD ? '' : '시험 신호로 플레이';
 }
+// ── 카메라 자세 분석 ──
+const poseOn = () => pose.status === 'on';
+function poseMark(k) {
+  if (!poseOn()) return;
+  pose.mark(k);
+  if (k === 'address') $('poseCard').classList.remove('show');
+}
+let poseShotPutt = false;
+function poseEnd() {
+  if (!poseOn()) return;
+  pose.mark('end');
+  poseShotPutt = isPutt() || (G.shotInfo && G.shotInfo.putt);
+  setTimeout(showPose, 500);
+}
+function showPose() {
+  const r = pose.analyze({ lefty: LEFTY(), putt: poseShotPutt });
+  if (!r) return;
+  const c = $('poseCard');
+  c.innerHTML = `<div class="hd">${poseShotPutt ? 'PUTTING' : 'SWING'} 자세</div><div class="shots"></div>` +
+    r.rows.map((x) => `<div class="r"><span class="m ${x.ok ? 'ok' : 'no'}">${x.ok ? '✓' : '!'}</span>${x.k}<b>${x.v}</b></div>${x.tip ? `<div class="tip">${x.tip}</div>` : ''}`).join('');
+  const box = c.querySelector('.shots');
+  for (const [k, n] of [['address', '어드레스'], ['impact', '임팩트'], ['finish', '피니시']]) {
+    const cv = r.shots[k]; if (!cv) continue;
+    const d = document.createElement('div'); d.appendChild(cv); d.appendChild(document.createTextNode(n)); box.appendChild(d);
+  }
+  c.classList.add('show');
+}
+pose.onStatus((st) => $('cam').classList.toggle('hide', st !== 'on' || RECORD));
+let camT = 0;
+
 // 소리 버튼: 브라우저는 화면을 한 번 눌러야 소리가 난다
 function sndBtn() {
   const b = $('snd');
@@ -495,18 +534,27 @@ function showShot() {
 function showCard(show, final) {
   const c = $('card');
   if (!show) { c.classList.remove('show'); return; }
-  let tP = 0, tS = 0;
-  let r1 = '<tr><th>HOLE</th>', r2 = '<tr><td>PAR</td>', r3 = '<tr><td>SCORE</td>';
-  HOLES.forEach((h, i) => {
-    const s = G.scores[i], p = h.par; tP += p;
-    r1 += `<th>${i + 1}</th>`; r2 += `<td>${p}</td>`;
-    const d = s == null ? 0 : s - p;
-    const cls = s == null ? '' : d <= -2 ? 's-m2' : d === -1 ? 's-m1' : d === 1 ? 's-p1' : d >= 2 ? 's-p2' : '';
-    r3 += `<td><span class="sc ${cls}">${s == null ? '' : s}</span></td>`;
-    if (s != null) tS += d;
-  });
-  r1 += '<th>TOTAL</th></tr>'; r2 += `<td>${tP}</td></tr>`; r3 += `<td><b style="color:${tS < 0 ? 'var(--gold)' : '#fff'}">${tS === 0 ? 'E' : tS > 0 ? '+' + tS : tS}</b></td></tr>`;
-  $('cardT').innerHTML = r1 + r2 + r3;
+  // 9홀씩 끊어서 (18홀이면 OUT · IN 두 줄)
+  const fmt = (d) => (d === 0 ? 'E' : d > 0 ? '+' + d : String(d));
+  let html = '', allP = 0, allD = 0;
+  for (let a = 0; a < HOLES.length; a += 9) {
+    const part = HOLES.slice(a, a + 9), last = a + 9 >= HOLES.length;
+    let r1 = '<tr><th>HOLE</th>', r2 = '<tr><td>PAR</td>', r3 = '<tr><td>SCORE</td>', tP = 0, tS = 0, tD = 0;
+    part.forEach((h, k) => {
+      const i = a + k, s = G.scores[i], p = h.par; tP += p;
+      r1 += `<th>${i + 1}</th>`; r2 += `<td>${p}</td>`;
+      const d = s == null ? 0 : s - p;
+      const cls = s == null ? '' : d <= -2 ? 's-m2' : d === -1 ? 's-m1' : d === 1 ? 's-p1' : d >= 2 ? 's-p2' : '';
+      r3 += `<td><span class="sc ${cls}">${s == null ? '' : s}</span></td>`;
+      if (s != null) { tS += s; tD += d; }
+    });
+    allP += tP; allD += tD;
+    const name = HOLES.length > 9 ? (a === 0 ? 'OUT' : 'IN') : 'SUM';
+    r1 += `<th>${name}</th>`; r2 += `<td>${tP}</td>`; r3 += `<td>${tS || ''}</td>`;
+    if (last) { r1 += '<th>TOTAL</th>'; r2 += `<td>${allP}</td>`; r3 += `<td><b style="color:${allD < 0 ? 'var(--gold)' : '#fff'}">${fmt(allD)}</b></td>`; }
+    html += `<table class="half">${r1}</tr>${r2}</tr>${r3}</tr></table>`;
+  }
+  $('cardT').outerHTML = `<div id="cardT">${html}</div>`;
   c.querySelector('h3').textContent = final ? '라운드 종료' : '스코어카드';
   c.classList.add('show');
 }
@@ -614,7 +662,7 @@ function testSwing(o) {
   if (G.demoAim != null) {                // 조준 동작: 채를 들어 기울였다가 내림
     const deg = (G.demoAim - G.aim) / D2R;
     const ms = Math.round(Math.min(2600, 500 + Math.abs(deg) / 2.5 * 1000) / 10) * 10;
-    const s = fakeAim(t0, Math.sign(deg) * 18 * AIM_FLIP, ms, rand);
+    const s = fakeAim(t0, Math.sign(deg) * 18 * aimFlip(), ms, rand);
     fakeQ.push(...s); t0 = s[s.length - 1][0] + 10;
   }
   fakeQ.push(...fakeSwing(t0, peakDeg, (o.dir || 0) * r, (o.curve || 0) * r, rand, { putt: isPutt() }));
@@ -639,7 +687,7 @@ function demoTurn() {
   if (o.aimDeg) {
     G.demoAim = G.aim + o.aimDeg * D2R;
     const ms = Math.round((500 + Math.abs(o.aimDeg) / 6 * 1000) / 10) * 10;
-    const s = fakeAim(t0, Math.sign(o.aimDeg) * 26 * AIM_FLIP, ms, rand);
+    const s = fakeAim(t0, Math.sign(o.aimDeg) * 26 * aimFlip(), ms, rand);
     fakeQ.push(...s); t0 = s[s.length - 1][0] + 10;
   }
   after(Math.max(0.9, (t0 / 1000) - now), () => {
@@ -673,10 +721,17 @@ function step(dt) {
   camUpdate(dt);
   clubUpdate();
   view.render(now);
+  if (poseOn() && now - camT > 0.06) { camT = now; pose.draw($('camC')); }
 }
 
 await view.ready;
-startHole(Math.max(0, Math.min(HOLES.length - 1, (+params.get('hole') || 1) - 1)));   // ?hole=4 로 바로 그 홀부터
+const firstHole = Math.max(0, Math.min(HOLES.length - 1, (+params.get('hole') || 1) - 1));   // ?hole=4 로 바로 그 홀부터
+if (params.has('posetest')) pose.setFake(fakeBody());        // 카메라 없이 자세 카드 시험
+if (!DEMO && !TEST && !params.has('nocheck')) {
+  check = createCheck({ sfx, pose, courses: COURSES, courseId: COURSE_ID, onStart: () => startHole(firstHole) });
+  if (lastSt) check.onStatus(lastSt);
+  check.open();
+} else startHole(firstHole);
 window.__ready = true;
 window.__g = { G, det, view, cam };
 if (RECORD) {
