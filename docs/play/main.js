@@ -728,7 +728,8 @@ await view.ready;
 const firstHole = Math.max(0, Math.min(HOLES.length - 1, (+params.get('hole') || 1) - 1));   // ?hole=4 로 바로 그 홀부터
 if (params.has('posetest')) pose.setFake(fakeBody(params.get('posetest') === 'bad' ? { rise: 0.06, push: 0.06 } : {}));        // 카메라 없이 자세 카드 시험
 if (!DEMO && !TEST && !params.has('nocheck')) {
-  check = createCheck({ sfx, pose, courses: COURSES, courseId: COURSE_ID, onStart: () => startHole(firstHole) });
+  const demo = params.has('checkdemo') ? { camOn: () => pose.setFake(fakeBody()) } : null;
+  check = createCheck({ sfx, pose, courses: COURSES, courseId: COURSE_ID, onStart: () => startHole(firstHole), demo });
   if (lastSt) check.onStatus(lastSt);
   check.open();
 } else startHole(firstHole);

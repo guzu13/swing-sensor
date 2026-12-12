@@ -2,11 +2,11 @@
 import { SwingDetector } from './swing.js';
 
 const D2R = Math.PI / 180;
-export function createCheck({ sfx, pose, courses, courseId, onStart }) {
+export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null }) {
   const el = document.getElementById('check');
   const S = { conn: false, code: '----', rate: 0, n: 0, t0: performance.now(), down: false, flat: false, tilt: false, swings: [], cam: 'skip', open: false };
   const det = new SwingDetector();
-  const again = localStorage.getItem('golfChecked') === '1';
+  const again = !demo && localStorage.getItem('golfChecked') === '1';
   let tiltWant = 1;                       // 오른쪽으로 기울이기 → 조준이 오른쪽으로 가야 함
 
   el.innerHTML = `
@@ -45,6 +45,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart }) {
   S.cam = localStorage.getItem('golfCam') === '1' ? 'want' : 'skip';
   $('ckCamOn').onclick = () => { localStorage.setItem('golfCam', '1'); S.cam = 'want'; pose.start(); };
   $('ckCamOff').onclick = () => { localStorage.setItem('golfCam', '0'); S.cam = 'skip'; pose.stop(); };
+  if (demo) S.cam = 'skip';
   if (S.cam === 'want') pose.start();
   $('ckSkip').onclick = () => finish();
   $('ckGo').onclick = () => finish();
@@ -75,7 +76,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart }) {
       if (ev.type === 'practice' || ev.type === 'impact') S.swings.push({ peak: ev.peak, axes: ev.axes });
     }
   }
-  function onStatus(st) { S.conn = st.sensor > 0; S.code = st.code || '----'; S.online = st.online; }
+  function onStatus(st) { if (demo) return; S.conn = st.sensor > 0; S.code = st.code || '----'; S.online = st.online; }
 
   function mark(id, state, text) {
     const sec = $(id); sec.className = state;
@@ -84,7 +85,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart }) {
   function tick() {
     if (!S.open) return;
     const now = performance.now();
-    if (now - S.t0 > 1000) { S.rate = S.n / ((now - S.t0) / 1000); S.n = 0; S.t0 = now; }
+    if (!demo && now - S.t0 > 1000) { S.rate = S.n / ((now - S.t0) / 1000); S.n = 0; S.t0 = now; }
     // 1
     mark('ck1', S.conn ? (S.rate > 20 ? 'ok' : 'wait') : 'todo',
       S.conn ? `연결됨 · 신호 <b>${Math.round(S.rate)}</b>회/초${S.rate > 0 && S.rate < 20 ? ' (느려요: 핸드폰 화면을 켜 두세요)' : ''}` : `핸드폰 <b>sensor</b> 페이지에서 코드 <b class="code">${S.code}</b> 입력`);
@@ -101,12 +102,35 @@ export function createCheck({ sfx, pose, courses, courseId, onStart }) {
     if (S.cam === 'skip') mark('ck4', 'skip', '안 씀 (자세 분석 없이)');
     else if (cs === 'loading') mark('ck4', 'wait', '카메라 준비 중…');
     else if (cs === 'error') mark('ck4', 'todo', '카메라를 켜지 못했어요');
+    else if (cs !== 'on') mark('ck4', 'wait', '카메라 준비 중…');
     else if (cs === 'on') { const fb = pose.fullBody(); mark('ck4', fb.ok ? 'ok' : 'wait', fb.ok ? '옆모습 전신 보임 · 자세 분석 켜짐' : fb.msg); }
     if (S.cam === 'want' && cs !== 'off') pose.draw($('ckCam'));
     const ready = S.conn && S.tilt && sw.length >= 2;
     $('ckGo').disabled = !(ready || again);
     $('ckMsg').textContent = ready ? '준비 완료!' : again ? '지난번 점검을 통과했어요' : '1~3을 마치면 시작할 수 있어요';
-    requestAnimationFrame(tick);
+    if (!demo) requestAnimationFrame(tick);
+  }
+
+  // 시연: 시간 t(초)에 맞춰 점검이 차례로 통과되는 모습 (?checkdemo)
+  if (demo) {
+    const press = (id) => { const b = $(id); b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 250); };
+    const done = new Set();
+    const once = (k, t, at, f) => { if (t >= at && !done.has(k)) { done.add(k); f(); } };
+    window.__ckStep = (t) => {
+      S.code = '5558';
+      once('conn', t, 2, () => { S.conn = true; S.rate = 98; });
+      if (S.conn) S.rate = 96 + Math.round(4 * Math.sin(t * 3));
+      once('down', t, 3.6, () => (S.down = true));
+      once('flat', t, 5.0, () => (S.flat = true));
+      once('tilt', t, 6.4, () => (S.tilt = true));
+      once('sw1', t, 8.0, () => S.swings.push({ peak: 31.4 / 1.1 / D2R }));
+      once('sw2', t, 9.8, () => S.swings.push({ peak: 33.2 / 1.1 / D2R }));
+      once('cam', t, 11.2, () => { press('ckCamOn'); S.cam = 'want'; });
+      once('camOn', t, 12.6, () => demo.camOn());
+      once('go', t, 15.6, () => press('ckGo'));
+      once('fin', t, 16.0, () => finish());
+      tick();
+    };
   }
 
   return {
