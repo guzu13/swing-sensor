@@ -100,6 +100,7 @@ export function createPose() {
       lastT = now;
       try {
         const r = lm.detectForVideo(video, now);
+        api.ms = Math.max(api.ms || 0, performance.now() - now);
         push(now, r.landmarks && r.landmarks[0]);
       } catch (_) {}
     }
@@ -229,13 +230,15 @@ export function createPose() {
     return { ...finishResult(rows, false), shots: { ...shots } };
   }
 
-  return {
+  const api = {
+    ms: 0,
     start, stop, draw, mark, analyze, fullBody,
     get status() { return status; },
     onStatus(f) { listeners.push(f); },
     // 시험용: 가짜 관절 흐름 넣기
     setFake(fn) { fake = fn; set(fn ? 'on' : 'off'); },
   };
+  return api;
 }
 
 // 시험용 가짜 스윙 (목표 쪽에서 본 오른손잡이 옆모습, 공은 화면 오른쪽): u 0 어드레스 → 1 임팩트 → 1.6 피니시

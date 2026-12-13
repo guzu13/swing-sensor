@@ -23,7 +23,8 @@ ws.onmessage = (e) => {
         const m = JSON.parse(dec.decode(body.slice(2 + tl)));
         const tm = new Date(m.t).toTimeString().slice(0, 8);
         const ev = (m.ev || []).map((x) => JSON.stringify(x)).join(' ');
-        console.log(`${tm} ${m.code} hz=${m.hz} gap=${m.gap} pgap=${m.pgap} fps=${m.fps} via=${m.via} ${m.mode}${m.chk ? '/점검' : ''} "${m.st}" mount=${m.mount} flip=${m.flip} low=${m.low} pose=${m.pose} ${ev}`);
+        if (m.gpu && m.gpu !== globalThis.lastGpu) { globalThis.lastGpu = m.gpu; console.log("GPU " + m.gpu); }
+        console.log(`${tm} ${m.code} hz=${m.hz} gap=${m.gap} pgap=${m.pgap} fps=${m.fps} fgap=${m.fgap} step=${m.step} pms=${m.pms} ${m.w}x${m.h}@${m.px} ${m.vis} via=${m.via} ${m.mode}${m.chk ? '/점검' : ''} "${m.st}" mount=${m.mount} flip=${m.flip} low=${m.low} pose=${m.pose} ${ev}`);
       } catch (_) {}
     }
   }

@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js';
 import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12131815';
 import { createView } from './scene.js';
 import { createSfx } from './sfx.js';
-import { createPose, fakeBody } from './pose.js';
-import { createCheck } from './check.js';
+import { createPose, fakeBody } from './pose.js?v=12131815';
+import { createCheck } from './check.js?v=12131815';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -21,6 +21,9 @@ const D2R = Math.PI / 180;
 
 const view = createView($('c'), RECORD);
 const det = new SwingDetector();
+if (DEMO || TEST) det.readyMs = 700;
+// 조준 방식이 '비틀기'에서 '위·아래'로 바뀜 → 예전 방향 설정은 버린다
+if (localStorage.getItem('golfAimMode') !== 'elev') { localStorage.removeItem('golfAimFlip'); localStorage.setItem('golfAimMode', 'elev'); }
 const rand = rng(2026);
 const sfx = createSfx({ clock: () => now, record: RECORD });
 window.__sfx = sfx;
@@ -70,7 +73,8 @@ function guessMount(s) {
 }
 if (DEMO || TEST) window.__feed = (raw) => onSample(raw);   // 시험용
 // ── 원격 살펴보기: 1초마다 받는 속도·끊김·화면 속도를 중계로 알림 ──
-const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [] };
+const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [], fgap: 0, step: 0, gpu: '' };
+try { const gl = document.createElement('canvas').getContext('webgl'), x = gl.getExtension('WEBGL_debug_renderer_info'); W.gpu = gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); } catch (_) {}
 function wpush(o) { W.ev.push(o); }
 function onSample(raw) {
   { const t = performance.now(); if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; W.n++;
@@ -85,6 +89,7 @@ function onSample(raw) {
   if (G.mode !== 'address') return;
   for (const ev of evs) {
     if (ev.type === 'ready') { setStatus('ok', isPutt() ? '준비 완료 · 퍼팅하세요' : '준비 완료 · 스윙!'); poseMark('address'); }
+    if (ev.type === 'count') setStatus('wait', ev.n ? `준비 ${ev.n}` : (isPutt() ? '퍼터를 대고 5초 멈추세요' : '채를 내리고 5초 멈추세요'));
     if (ev.type === 'down') sfx.play('whoosh', { speed: 40 });
     if (ev.type === 'impact') { G.swingT = now; poseMark('impact'); shoot(swingToShot(ev)); }
     if (ev.type === 'practice') {
@@ -98,15 +103,15 @@ function onSample(raw) {
     if (ev.type === 'mulligan') mulligan();
   }
 }
-// 채를 가로로 들고 기울이면 그 쪽으로 조준이 돈다 (5° 안은 멈춤, 많이 기울일수록 빨리)
+// 채를 앞으로 들고 수평보다 위 → 오른쪽, 아래 → 왼쪽 (7° 안은 멈춤, 많이 기울일수록 빨리)
 function aimByTilt(roll, dt) {
   const r = roll * aimFlip();
   G.roll = r;
   const a = Math.abs(r);
   const maxRate = isPutt() ? 2.5 : 6;
-  const rate = a < 5 ? 0 : Math.min(maxRate, (a - 5) / 20 * maxRate) * Math.sign(r);
+  const rate = a < 7 ? 0 : Math.min(maxRate, (a - 7) / 18 * maxRate) * Math.sign(r);
   G.aim += rate * dt * D2R;
-  $('aimNeedle').style.transform = `rotate(${Math.max(-60, Math.min(60, r))}deg)`;
+  $('aimNeedle').style.transform = `rotate(${Math.max(-60, Math.min(60, -r))}deg)`;
   refreshAim();
 }
 if (!DEMO) {
@@ -254,7 +259,7 @@ function refreshAim() {
 }
 function addressStatus() {
   if (G.aiming) return;
-  if (DEMO || TEST || sensorOn) setStatus('wait', isPutt() ? '퍼터를 대고 잠시 멈추세요' : '어드레스 후 잠시 멈추세요');
+  if (DEMO || TEST || sensorOn) setStatus('wait', det.readyMs < 2000 ? (isPutt() ? '퍼터를 대고 잠시 멈추세요' : '어드레스 후 잠시 멈추세요') : (isPutt() ? '퍼터를 대고 5초 멈추세요' : '채를 내리고 5초 멈추세요'));
   else setStatus('', '핸드폰 센서를 연결하세요');
 }
 
@@ -522,8 +527,8 @@ function rail() {
 }
 setInterval(() => {
   if (!window.__link) { W.ev = []; return; }
-  window.__link.watch({ t: Date.now(), hz: W.n, gap: Math.round(W.gap), pgap: Math.round(W.pgap), fps: W.fr, via: lastSt && lastSt.via, mode: G.mode, chk: !!(check && check.isOpen), st: $('statusT').textContent, mount: localStorage.getItem('golfMount'), flip: localStorage.getItem('golfAimFlip'), low: localStorage.getItem('golfQuality'), pose: pose.status, ev: W.ev });
-  W.n = 0; W.gap = 0; W.pgap = 0; W.fr = 0; W.ev = [];
+  window.__link.watch({ t: Date.now(), hz: W.n, gap: Math.round(W.gap), pgap: Math.round(W.pgap), fps: W.fr, fgap: Math.round(W.fgap), step: Math.round(W.step * 10) / 10, pms: Math.round(pose.ms || 0), gpu: W.gpu, px: devicePixelRatio, w: innerWidth, h: innerHeight, vis: document.visibilityState, via: lastSt && lastSt.via, mode: G.mode, chk: !!(check && check.isOpen), st: $('statusT').textContent, mount: localStorage.getItem('golfMount'), flip: localStorage.getItem('golfAimFlip'), low: localStorage.getItem('golfQuality'), pose: pose.status, ev: W.ev });
+  W.n = 0; W.gap = 0; W.pgap = 0; W.fr = 0; W.ev = []; W.fgap = 0; W.step = 0; pose.ms = 0;
 }, 1000);
 function setStatus(dot, text) {
   $('rdot').className = 'dot ' + dot; $('statusT').textContent = text;
@@ -782,7 +787,8 @@ if (RECORD) {
   let fpsN = 0, fpsT = 0;
   const lowNow = params.has('low') || localStorage.getItem('golfQuality') === 'low';
   const loop = (t) => {
-    const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t; step(dt); W.fr++;
+    const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t;
+    const t1 = performance.now(); step(dt); W.step = Math.max(W.step, performance.now() - t1); W.fr++; W.fgap = Math.max(W.fgap, raw * 1000);
     if (!lowNow && now > 1.5 && fpsT < 5) {
       fpsN++; fpsT += raw;
       if (fpsT >= 5 && fpsN / fpsT < 28) { localStorage.setItem('golfQuality', 'low'); location.reload(); return; }

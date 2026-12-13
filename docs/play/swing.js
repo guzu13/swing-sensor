@@ -2,12 +2,14 @@
 // 샘플: [t(ms), ax, ay, az, gx, gy, gz, Gx, Gy, Gz]   g* = 회전 속도 °/s, G* = 중력 포함 가속도
 // 핸드폰은 샤프트를 따라 붙이고(위쪽이 그립 쪽) 화면이 위를 보게 한다.
 //   채를 내리면(어드레스) Gy ≈ +9.8, 채를 가로로 들면 Gy ≈ 0, 채를 위로 들면 Gy ≈ -9.8
+// 조준: 채를 앞으로 들어 수평보다 위 → 오른쪽, 아래 → 왼쪽 (roll < 0 이 오른쪽)
+// 준비: 채를 내리고 readyMs(기본 5초) 가만히
 export class SwingDetector {
-  constructor() { this.putt = false; this.reset(); }
+  constructor() { this.putt = false; this.readyMs = 5000; this.reset(); }
   setPutt(on) { this.putt = on; this.reset(); }
   reset() {
     this.ready = false; this.stillSince = null; this.sw = null; this.last = 0;
-    this.angle = 0; this.axis = -1; this.sign = 1; this.aiming = false; this.shakes = []; this.upSince = null;
+    this.angle = 0; this.axis = -1; this.sign = 1; this.aiming = false; this.shakes = []; this.upSince = null; this.aimSince = null; this.moveSince = null; this.cnt = -1;
   }
   get th() { return this.putt ? { still: 8, start: 30, end: 10 } : { still: 25, start: 330, end: 90 }; }
 
@@ -18,7 +20,8 @@ export class SwingDetector {
     this.last = s[0];
     const mag = Math.hypot(s[4], s[5], s[6]);
     const Gy = s[8], Gl = Math.hypot(s[7], s[8], s[9]) || 9.8;
-    const down = Gy / Gl > 0.4, flat = Math.abs(Gy / Gl) < 0.3, up = Gy / Gl < -0.6;
+    const elev = Math.asin(Math.max(-1, Math.min(1, -Gy / Gl))) * 180 / Math.PI;   // 채가 수평보다 위로 든 각도
+    const down = elev < -25, flat = !down && elev < 40, up = elev >= 40;
 
     // ── 스윙 중 ──
     if (this.sw) {
@@ -42,13 +45,16 @@ export class SwingDetector {
       return ev;
     }
 
-    // ── 조준: 채를 가로로 들고 좌우로 기울이기 ──
+    // ── 조준: 채를 앞으로 들고 위·아래로 (0.3초 넘게 머물러야 시작, 백스윙 중 스치는 건 무시) ──
     if (flat && mag < 80) {
-      if (!this.aiming) { this.aiming = true; ev.push({ type: 'aimStart' }); }
-      ev.push({ type: 'aim', roll: Math.atan2(s[7], s[9]) * 180 / Math.PI, dt });
-      this.ready = false; this.stillSince = null; this.angle = 0;
-      return ev;
-    }
+      if (this.aimSince === null) this.aimSince = s[0];
+      if (this.aiming || s[0] - this.aimSince > 300) {
+        if (!this.aiming) { this.aiming = true; ev.push({ type: 'aimStart' }); }
+        ev.push({ type: 'aim', roll: -elev, dt });
+        this.ready = false; this.stillSince = null; this.angle = 0; this.cnt = -1;
+        return ev;
+      }
+    } else this.aimSince = null;
     if (this.aiming && down) { this.aiming = false; ev.push({ type: 'aimEnd' }); }
 
     // ── 멀리건: 채를 위로 들고 두 번 흔들기 ──
@@ -56,17 +62,25 @@ export class SwingDetector {
       if (mag > 200 && (!this.shakes.length || s[0] - this.shakes[this.shakes.length - 1] > 250)) this.shakes.push(s[0]);
       this.shakes = this.shakes.filter((t) => s[0] - t < 1500);
       if (this.shakes.length >= 2) { this.shakes = []; ev.push({ type: 'mulligan' }); }
-      this.ready = false; this.stillSince = null;
+      this.ready = false; this.stillSince = null; this.cnt = -1;
       return ev;
     }
 
     // ── 준비(어드레스 정지) → 스윙 시작 ──
-    if (mag < th.still && down) {
+    // 잠깐(0.3초 안) 흔들린 건 봐준다
+    const calm = mag < th.still || (this.moveSince !== null && s[0] - this.moveSince < 300 && mag < th.start * 0.18);
+    if (mag < th.still) this.moveSince = null; else if (this.moveSince === null) this.moveSince = s[0];
+    if (calm && down) {
       if (this.stillSince === null) this.stillSince = s[0];
-      if (!this.ready && s[0] - this.stillSince > 700) { this.ready = true; this.angle = 0; ev.push({ type: 'ready' }); }
+      if (!this.ready) {
+        const left = Math.ceil((this.readyMs - (s[0] - this.stillSince)) / 1000);
+        if (left <= 0) { this.ready = true; this.angle = 0; this.cnt = -1; ev.push({ type: 'ready' }); }
+        else if (left !== this.cnt && s[0] - this.stillSince > 300) { this.cnt = left; ev.push({ type: 'count', n: left }); }
+      }
       if (!this.ready) this.angle *= Math.exp(-dt * 4);
     } else {
-      this.stillSince = null;
+      if (this.stillSince !== null && !this.ready && this.cnt > 0) ev.push({ type: 'count', n: 0 });
+      this.stillSince = null; this.cnt = -1;
       if (mag > th.start * 0.18) {
         // 처음 움직임: 가장 큰 축이 스윙 축, 처음 방향이 백스윙(-)
         if (this.axis < 0 || s[0] - (this.lastMove || 0) > 400) {
@@ -130,14 +144,15 @@ export function fakeSwing(t0, peakDeg, dirRatio, curveRatio, rand, opts = {}) {
 export function fakePractice(t0, peakDeg, rand) {
   return fakeSwing(t0, peakDeg, 0, 0, rand, { still: 0 }).map((s, i) => s);
 }
-// 조준: 채를 가로로 들고 rollDeg 만큼 ms 동안 기울였다가 다시 내림
+// 조준: 채를 앞으로 들고 ms 동안 위·아래로 (rollDeg < 0 이면 위로 = 오른쪽)
 export function fakeAim(t0, rollDeg, ms, rand) {
   const out = []; let t = t0;
   const lift = 400;
   for (let k = 0; k < lift; k += 10, t += 10) { const u = k / lift, a = (1 - u) * Math.PI / 2; out.push(sample(t, [20, 0, 0], [0, Math.sin(a) * 9.8, Math.cos(a) * 9.8], rand)); }
+  ms += 300;
   for (let k = 0; k < ms; k += 10, t += 10) {
-    const u = Math.min(1, k / 300, (ms - k) / 300), r = rollDeg * u * Math.PI / 180;
-    out.push(sample(t, [0, 0, 0], [Math.sin(r) * 9.8, 0.3, Math.cos(r) * 9.8], rand));
+    const u = Math.min(1, k / 300, (ms - k) / 300), e = -rollDeg * u * Math.PI / 180;
+    out.push(sample(t, [0, 0, 0], [0, -Math.sin(e) * 9.8, Math.cos(e) * 9.8], rand));
   }
   for (let k = 0; k < lift; k += 10, t += 10) { const u = k / lift, a = u * Math.PI / 2; out.push(sample(t, [-20, 0, 0], [0, Math.sin(a) * 9.8, Math.cos(a) * 9.8], rand)); }
   return out;
