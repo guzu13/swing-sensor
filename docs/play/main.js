@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132115';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132115';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132115';
-import { createView } from './scene.js?v=12132115';
-import { createSfx } from './sfx.js?v=12132115';
-import { createPose, fakeBody } from './pose.js?v=12132115';
-import { createCheck } from './check.js?v=12132115';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132125';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132125';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132125';
+import { createView } from './scene.js?v=12132125';
+import { createSfx } from './sfx.js?v=12132125';
+import { createPose, fakeBody } from './pose.js?v=12132125';
+import { createCheck } from './check.js?v=12132125';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -139,7 +139,7 @@ function ptrDraw() {
 }
 function ptrMove(ev) {
   P.x = Math.max(0.02, Math.min(0.98, P.x + ev.yaw * ptrFlip() / 40));          // 20° 돌리면 화면 끝
-  P.y = Math.max(0.03, Math.min(0.97, 0.5 - (ev.elev - P.e0) / 30));
+  P.y = Math.max(0.03, Math.min(0.97, 0.5 - (ev.elev - P.e0) / 40));          // 20° 들면 화면 위 끝
   const px = P.x * innerWidth, py = P.y * innerHeight;
   let hit = null;
   for (const id of ['bigL', 'bigR', 'bigMull']) {
