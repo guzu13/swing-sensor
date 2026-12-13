@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12131815b';
-import { createView } from './scene.js';
-import { createSfx } from './sfx.js';
-import { createPose, fakeBody } from './pose.js?v=12131815b';
-import { createCheck } from './check.js?v=12131815b';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132010';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132010';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132010';
+import { createView } from './scene.js?v=12132010';
+import { createSfx } from './sfx.js?v=12132010';
+import { createPose, fakeBody } from './pose.js?v=12132010';
+import { createCheck } from './check.js?v=12132010';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -73,25 +73,27 @@ function guessMount(s) {
 }
 if (DEMO || TEST) window.__feed = (raw) => onSample(raw);   // 시험용
 // ── 원격 살펴보기: 1초마다 받는 속도·끊김·화면 속도를 중계로 알림 ──
-const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [], fgap: 0, step: 0, gpu: '' };
+const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [], fgap: 0, step: 0, gpu: '', gapAvg: 150 };
 try { const gl = document.createElement('canvas').getContext('webgl'), x = gl.getExtension('WEBGL_debug_renderer_info'); W.gpu = gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); } catch (_) {}
 function wpush(o) { W.ev.push(o); }
 // 받은 신호를 핸드폰 시각대로 고르게 풀어 준다 (중계로 0.1초씩 뭉쳐 와도 채가 매끄럽게)
 const Q = []; let qOff = null;
 function enqueue(raw) {
   const t = performance.now();
-  if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; W.n++;
+  if (W.last) { W.gap = Math.max(W.gap, t - W.last); W.gapAvg = Math.max(Math.min(500, t - W.last), W.gapAvg * 0.997); } W.last = t; W.n++;
   if (W.plast) W.pgap = Math.max(W.pgap, raw[0] - W.plast); W.plast = raw[0];
   const o = t - raw[0];
   if (qOff === null || o < qOff || o - qOff > 5000) qOff = o; else qOff += (o - qOff) * 0.002;
   Q.push(raw);
 }
 setInterval(() => {
-  const delay = lastSt && lastSt.via === 'relay' ? 170 : 35, t = performance.now();
+  const delay = lastSt && lastSt.via === 'relay' ? Math.min(400, Math.max(170, W.gapAvg + 40)) : 40, t = performance.now();
   if (Q.length > 300) Q.splice(0, Q.length - 30);
   while (Q.length && Q[0][0] + qOff + delay <= t) onSample(Q.shift());
 }, 8);
+let evT = 0;                    // 지금 처리 중인 신호가 실제로 찍힌 시각 (내 시계 기준)
 function onSample(raw) {
+  evT = qOff != null && !(DEMO || TEST) ? raw[0] + qOff : performance.now();
   guessMount(raw);
   const s = fixMount(raw);
   if (check && check.isOpen) return check.onSample(s, raw);
@@ -148,15 +150,14 @@ function poseMark(k) {
   if (!poseOn()) return;
   if (k === 'address' && params.has('posetest') && params.get('posetest') !== 'bad')
     pose.setFake(fakeBody(isPutt() ? { rise: 0, push: 0, putt: true } : FAKE_SWINGS[fakeN++ % FAKE_SWINGS.length]));
-  pose.mark(k);
+  pose.mark(k, evT);
   if (k === 'address') $('poseCard').classList.remove('show');
 }
 let poseShotPutt = false;
 function poseEnd() {
   if (!poseOn()) return;
-  pose.mark('end');
   poseShotPutt = isPutt() || (G.shotInfo && G.shotInfo.putt);
-  setTimeout(showPose, 500);
+  pose.mark('end', evT).then(showPose);
 }
 function showPose() {
   const r = pose.analyze({ putt: poseShotPutt });
@@ -540,7 +541,7 @@ function rail() {
 }
 setInterval(() => {
   if (!window.__link) { W.ev = []; return; }
-  window.__link.watch({ t: Date.now(), hz: W.n, gap: Math.round(W.gap), pgap: Math.round(W.pgap), fps: W.fr, fgap: Math.round(W.fgap), step: Math.round(W.step * 10) / 10, pms: Math.round(pose.ms || 0), gpu: W.gpu, px: devicePixelRatio, w: innerWidth, h: innerHeight, vis: document.visibilityState, via: lastSt && lastSt.via, mode: G.mode, chk: !!(check && check.isOpen), st: $('statusT').textContent, mount: localStorage.getItem('golfMount'), flip: localStorage.getItem('golfAimFlip'), low: localStorage.getItem('golfQuality'), pose: pose.status, ev: W.ev });
+  window.__link.watch({ t: Date.now(), hz: W.n, gap: Math.round(W.gap), pgap: Math.round(W.pgap), fps: W.fr, sc: view.scale, fgap: Math.round(W.fgap), step: Math.round(W.step * 10) / 10, pms: Math.round(pose.ms || 0), gpu: W.gpu, px: devicePixelRatio, w: innerWidth, h: innerHeight, vis: document.visibilityState, via: lastSt && lastSt.via, mode: G.mode, chk: !!(check && check.isOpen), st: $('statusT').textContent, mount: localStorage.getItem('golfMount'), flip: localStorage.getItem('golfAimFlip'), low: localStorage.getItem('golfQuality'), pose: pose.status, ev: W.ev });
   W.n = 0; W.gap = 0; W.pgap = 0; W.fr = 0; W.ev = []; W.fgap = 0; W.step = 0; pose.ms = 0;
 }, 1000);
 function setStatus(dot, text) {
@@ -778,6 +779,7 @@ function step(dt) {
   camUpdate(dt);
   clubUpdate();
   view.render(now);
+  pose.live = !!(check && check.isOpen);
   if (poseOn() && now - camT > 0.06) { camT = now; pose.draw($('camC')); }
 }
 
@@ -797,11 +799,14 @@ if (RECORD) {
 } else {
   let last = performance.now();
   // 처음 몇 초 동안 화면 속도를 재서, 느리면 가벼운 모드로 다시 연다
-  let fpsN = 0, fpsT = 0;
+  let fpsN = 0, fpsT = 0, scN = 0, scT = 0;
   const lowNow = params.has('low') || localStorage.getItem('golfQuality') === 'low';
   const loop = (t) => {
     const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t;
     const t1 = performance.now(); step(dt); W.step = Math.max(W.step, performance.now() - t1); W.fr++; W.fgap = Math.max(W.fgap, raw * 1000);
+    // 2초마다 화면 속도를 보고 해상도를 조절 (느리면 낮추고, 넉넉하면 올림)
+    scN++; scT += raw;
+    if (scT >= 2) { const fps = scN / scT; if (fps < 26) view.setScale(view.scale * 0.85); else if (fps > 50) view.setScale(view.scale * 1.08); scN = 0; scT = 0; }
     if (!lowNow && now > 1.5 && fpsT < 5) {
       fpsN++; fpsT += raw;
       if (fpsT >= 5 && fpsN / fpsT < 28) { localStorage.setItem('golfQuality', 'low'); location.reload(); return; }

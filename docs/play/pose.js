@@ -65,6 +65,9 @@ export function createPose() {
   const shots = {};               // 장면 그림 (어드레스·임팩트·피니시)
   const marks = {};
   let fake = null;                // 시험용 가짜 관절 흐름 (t → 관절[])
+  // 게임 중에는 카메라 그림만 모아 두고, 스윙이 끝난 뒤 필요한 장면만 분석한다 (분석이 무거워 화면이 끊기지 않게)
+  const frames = [];              // { t, c: canvas } 최근 10초
+  let tsc = 0;                    // 분석기에 넣는 시각 (늘 커져야 함)
 
   async function start() {
     if (running || status === 'loading') return;
@@ -92,24 +95,48 @@ export function createPose() {
     stream = null; video = null;
     if (status !== 'error') set('off');
   }
-  // 1초에 15번쯤만 분석 (게임 화면이 버벅이지 않게)
+  function detect(src, t) {
+    const t0 = performance.now();
+    tsc = Math.max(tsc + 1, Math.round(t0));
+    const r = lm.detectForVideo(src, tsc);
+    api.ms = Math.max(api.ms || 0, performance.now() - t0);
+    return r.landmarks && r.landmarks[0];
+  }
+  // 1초에 12번 카메라 그림 저장. live(점검 화면)일 때만 바로 분석
   function loop() {
     if (!running) return;
     const now = performance.now();
-    if (video && video.readyState >= 2 && now - lastT > 66) {
+    if (video && video.readyState >= 2 && now - lastT > 80) {
       lastT = now;
-      try {
-        const r = lm.detectForVideo(video, now);
-        api.ms = Math.max(api.ms || 0, performance.now() - now);
-        push(now, r.landmarks && r.landmarks[0]);
-      } catch (_) {}
+      const old = frames.length && now - frames[0].t > 10000 ? frames.shift().c : null;
+      const c = old || document.createElement('canvas');
+      c.width = 320; c.height = Math.round(320 * (video.videoHeight || 480) / (video.videoWidth || 640));
+      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+      frames.push({ t: now, c });
+      if (api.live) { try { push(now, detect(video, now)); } catch (_) {} }
     }
-    requestAnimationFrame(loop);
+    setTimeout(loop, 20);
   }
   function push(t, p) {
-    if (!p) { buf.push({ t, p: null }); }
-    else buf.push({ t, p: p.map((q) => ({ x: q.x, y: q.y, v: q.visibility ?? 1 })) });
-    while (buf.length && t - buf[0].t > 8000) buf.shift();
+    const f = p ? { t, p: p.map((q) => ({ x: q.x, y: q.y, v: q.visibility ?? 1 })) } : { t, p: null };
+    let i = buf.length; while (i && buf[i - 1].t > t) i--;
+    buf.splice(i, 0, f);
+    while (buf.length && buf[buf.length - 1].t - buf[0].t > 10000) buf.shift();
+  }
+  const frameAt = (t) => { let b = null; for (const f of frames) if (!b || Math.abs(f.t - t) < Math.abs(b.t - t)) b = f; return b; };
+  // 스윙 뒤: 어드레스~임팩트 사이 몇 장 + 피니시만 골라 분석 (한 장씩 쉬어 가며)
+  async function process() {
+    if (fake || !lm) return;
+    const a = marks.address, i = marks.impact, f = marks.finish;
+    const want = [a];
+    for (let k = 1; k < 8; k++) want.push(a + (i - a) * k / 8);
+    want.push(i, f);
+    const pick = [...new Set(want.map(frameAt).filter(Boolean))].sort((x, y) => x.t - y.t);
+    for (const fr of pick) {
+      if (buf.some((b) => b.t === fr.t)) continue;
+      await new Promise((r) => setTimeout(r, 30));
+      try { push(fr.t, detect(fr.c, fr.t)); } catch (_) {}
+    }
   }
   const latest = () => (fake ? { t: performance.now(), p: fake(fakeU(performance.now())) } : buf[buf.length - 1]);
   // 몸 전체(머리~발목)가 화면 안에 보이는지
@@ -139,15 +166,16 @@ export function createPose() {
   };
 
   // 장면 찍기: 카메라 그림 + 뼈대 (세로로 잘라 몸 위주)
-  function snap(p) {
+  function snap(p, t) {
     const c = document.createElement('canvas'); c.width = 120; c.height = 150;
     const g = c.getContext('2d');
     g.fillStyle = '#0b1712'; g.fillRect(0, 0, c.width, c.height);
     let cx = 0.5;
     if (p) cx = (p[LH].x + p[RH].x) / 2;
-    const vw = video ? video.videoWidth : 640, vh = video ? video.videoHeight : 480;
+    const src = (t != null && frameAt(t)) ? frameAt(t).c : video;
+    const vw = src ? (src.videoWidth || src.width) : 640, vh = src ? (src.videoHeight || src.height) : 480;
     const sw = vh * 0.8, sx = Math.max(0, Math.min(vw - sw, cx * vw - sw / 2));
-    if (video) g.drawImage(video, sx, 0, sw, vh, 0, 0, c.width, c.height);
+    if (src) g.drawImage(src, sx, 0, sw, vh, 0, 0, c.width, c.height);
     if (p) drawBones(g, p, (x) => (x * vw - sx) / sw * c.width, (y) => y * c.height, 2);
     return c;
   }
@@ -166,16 +194,25 @@ export function createPose() {
       g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, 0, 0, W, H); g.restore();
     }
     const f = latest();
-    if (f && f.p) drawBones(g, f.p, (x) => (1 - x) * W, (y) => y * H, 2.5);
+    if (f && f.p && (api.live || fake)) drawBones(g, f.p, (x) => (1 - x) * W, (y) => y * H, 2.5);
   }
 
-  function mark(kind) {
-    const t = performance.now();
+  // t: 실제 그 동작이 있었던 시각 (센서 신호가 늦게 와도 맞게)
+  function mark(kind, t = performance.now()) {
     marks[kind] = t;
-    if (kind === 'address') { delete marks.impact; delete marks.end; delete shots.impact; delete shots.finish; }
-    if (kind === 'address') shots.address = snap(at(t));
-    if (kind === 'impact') shots.impact = snap(at(t));
-    if (kind === 'end') setTimeout(() => { marks.finish = performance.now(); shots.finish = snap(at(marks.finish)); }, 350);
+    if (kind === 'address') { delete marks.impact; delete marks.end; delete marks.finish; delete shots.address; delete shots.impact; delete shots.finish; }
+    if (kind === 'impact' && marks.address != null) marks.address = Math.max(marks.address, t - 2500);   // 오래 기다렸다 치면 직전 모습을 어드레스로
+    if (kind !== 'end') return Promise.resolve();
+    return new Promise((res) => setTimeout(async () => {
+      marks.finish = t + 350;
+      if (marks.address != null && marks.impact != null) {
+        await process();
+        shots.address = snap(at(marks.address), marks.address);
+        shots.impact = snap(at(marks.impact), marks.impact);
+        shots.finish = snap(at(marks.finish), marks.finish);
+      }
+      res();
+    }, Math.max(0, t + 400 - performance.now())));
   }
 
   // 지표 계산 (목표 쪽에서 본 옆모습). putt: 퍼팅
@@ -231,7 +268,7 @@ export function createPose() {
   }
 
   const api = {
-    ms: 0,
+    ms: 0, live: true,
     start, stop, draw, mark, analyze, fullBody,
     get status() { return status; },
     onStatus(f) { listeners.push(f); },

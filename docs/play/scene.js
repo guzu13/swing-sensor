@@ -1,7 +1,7 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd, waterLevel } from './course.js';
+import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd, waterLevel } from './course.js?v=12132010';
 
 const COL = {
   tee: [104, 160, 70], fairway: [98, 158, 60], fairway2: [86, 144, 52], rough: [66, 112, 40], rough2: [60, 104, 36],
@@ -41,8 +41,10 @@ function detailTexture() {
 }
 
 export function createView(canvas, record) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: !!record, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW ? 1 : 1.75));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, preserveDrawingBuffer: !!record, powerPreference: 'high-performance' });
+  const baseRatio = Math.min(devicePixelRatio || 1, LOW ? 1 : 1.75);
+  let scale = Math.max(0.5, Math.min(1, +localStorage.getItem('golfScale') || 1));
+  renderer.setPixelRatio(baseRatio * scale);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -649,6 +651,8 @@ export function createView(canvas, record) {
   // 그림자 범위를 보는 곳에 맞춘다
   const focus = new THREE.Vector3();
   function setFocus(p) { focus.set(p[0], 0, p[2]); }
+  // 화면이 느리면 그리는 해상도를 낮춘다 (0.5~1배)
+  function setScale(k) { k = Math.max(0.5, Math.min(1, k)); if (Math.abs(k - scale) < 0.01) return; scale = k; localStorage.setItem('golfScale', k.toFixed(2)); renderer.setPixelRatio(baseRatio * k); const c = renderer.domElement; renderer.setSize(c.clientWidth, c.clientHeight, false); }
   function resize(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   function render(time) {
     skyU.time.value = time; grassU.time.value = time;
@@ -693,5 +697,5 @@ export function createView(canvas, record) {
       renderer.setViewport(0, 0, renderer.domElement.clientWidth, H);
     }
   }
-  return { scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, get mapCanvas() { return mapCanvas; } };
+  return { scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, setScale, get scale() { return scale; }, get mapCanvas() { return mapCanvas; } };
 }

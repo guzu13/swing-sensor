@@ -5,7 +5,7 @@
   const newCode = () => String(Math.floor(1000 + Math.random() * 9000));
 
   // ── 예비 길: 집 와이파이에서 두 기기가 직접 못 붙을 때 공개 MQTT 중계로 보낸다 (센서 숫자만 오감) ──
-  window.LINK_VER = '12131815b';
+  window.LINK_VER = '12132010';
   const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const enc = new TextEncoder(), dec = new TextDecoder();
   const len = (n) => { const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return o; };
