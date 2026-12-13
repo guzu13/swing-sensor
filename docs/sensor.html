@@ -28,20 +28,22 @@
     <button id="btn">센서 시작</button>
     <button id="test" class="small hide">시험 신호</button>
     <div id="nums"></div>
-    <div style="opacity:.5;font-size:13px">핸드폰을 단단히 묶고 쓰세요</div>
+    <div style="opacity:.5;font-size:13px">핸드폰을 단단히 묶고 쓰세요 · <span id="ver"></span></div>
     <button id="change" class="small">코드 바꾸기</button>
   </div>
 <script src="lib/peerjs.min.js"></script>
-<script src="link.js"></script>
+<script src="link.js?v=12131535"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+$('ver').textContent = 'v' + (window.LINK_VER || '?');
 let link = null, running = false, testing = null, queue = [], count = 0, lock = null, last = null;
 
 const STATE = {
   connecting: ['wait', '패드 찾는 중'], open: ['ok', '패드 연결됨'], closed: ['', '연결 끊김 · 다시 연결 중'],
   nohost: ['', '패드를 못 찾음 · 코드 확인'], error: ['', '연결 오류 · 다시 시도 중'],
   relay: ['ok', '패드 연결됨 (인터넷 경유)'],
+  relaywait: ['wait', '직접 연결 안 됨 · 중계로 패드 기다리는 중'], relayfail: ['', '중계 서버 연결 실패 · 다시 시도 중'],
 };
 function startLink(code) {
   localStorage.setItem('swingJoin', code);

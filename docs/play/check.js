@@ -11,7 +11,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
 
   el.innerHTML = `
     <div class="ck panel">
-      <div class="ckHd"><span class="kick">ROUND SETUP</span><h2>장비 점검</h2></div>
+      <div class="ckHd"><span class="kick">ROUND SETUP <small style="opacity:.5;letter-spacing:1px">v${window.LINK_VER || '?'}</small></span><h2>장비 점검</h2></div>
       <div class="ckGrid">
         <section id="ck1"><b class="n">1</b><h4>센서 연결</h4><p id="ck1t"></p><i class="st"></i></section>
         <section id="ck2"><b class="n">2</b><h4>채 방향</h4><p id="ck2t"></p>

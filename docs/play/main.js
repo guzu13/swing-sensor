@@ -88,7 +88,7 @@ if (!DEMO) {
   Link.host((m) => { if (m.type === 's') for (const s of m.d) onSample(s); }, (st) => {
     sensorOn = st.sensor > 0;
     $('dot').className = 'dot ' + (sensorOn ? 'ok' : st.online ? 'wait' : '');
-    $('conn').innerHTML = sensorOn ? '센서 연결됨' : `센서 코드 <b id="code">${st.code || '----'}</b>`;
+    $('conn').innerHTML = sensorOn ? (st.via === 'relay' ? '센서 연결됨 (인터넷 경유)' : '센서 연결됨') : `센서 코드 <b id="code">${st.code || '----'}</b>`;
     if (G.mode === 'address') addressStatus();
     lastSt = st; if (check) check.onStatus(st);
   });

@@ -5,6 +5,7 @@
   const newCode = () => String(Math.floor(1000 + Math.random() * 9000));
 
   // ── 예비 길: 집 와이파이에서 두 기기가 직접 못 붙을 때 공개 MQTT 중계로 보낸다 (센서 숫자만 오감) ──
+  window.LINK_VER = '12131535';
   const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const enc = new TextEncoder(), dec = new TextDecoder();
   const len = (n) => { const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return o; };
@@ -99,7 +100,7 @@
         if (m.type !== 'hello') return;
         hostSeen = Date.now();
         if (!p2p() && !viaRelay) { viaRelay = true; report('relay'); }
-      }, () => {});
+      }, (ok) => { if (!p2p() && !viaRelay) report(ok ? 'relaywait' : 'relayfail'); });
       setInterval(() => { if (viaRelay && Date.now() - hostSeen > 6000) { viaRelay = false; if (!p2p()) report('connecting'); } }, 2000);
       // 중계는 0.1초씩 묶어서
       setInterval(() => { if (!out.length || p2p() || !rl) return; const d = out.flatMap((m) => (m.type === 's' ? m.d : [])); const other = out.filter((m) => m.type !== 's'); out = []; if (d.length) rl.pub(T(code, 'up'), { type: 's', d }); other.forEach((m) => rl.pub(T(code, 'up'), m)); }, 100);
