@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132125';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132125';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132125';
-import { createView } from './scene.js?v=12132125';
-import { createSfx } from './sfx.js?v=12132125';
-import { createPose, fakeBody } from './pose.js?v=12132125';
-import { createCheck } from './check.js?v=12132125';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132135';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132135';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132135';
+import { createView } from './scene.js?v=12132135';
+import { createSfx } from './sfx.js?v=12132135';
+import { createPose, fakeBody } from './pose.js?v=12132135';
+import { createCheck } from './check.js?v=12132135';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -149,7 +149,7 @@ function ptrMove(ev) {
   }
   if (hit !== P.tgt) { if (P.tgt) $(P.tgt).classList.remove('on'); if (hit) $(hit).classList.add('on'); P.tgt = hit; P.dwell = 0; P.fired = false; }
   else if (hit) P.dwell += ev.dt;
-  if (hit === 'bigMull' && P.dwell >= 1 && !P.fired) { P.fired = true; wpush({ e: 'ptr', t: 'mull' }); ptrEnd(); mulligan(); }
+  if (hit === 'bigMull' && P.dwell >= 1 && !P.fired) { P.fired = true; wpush({ e: 'ptr', t: 'mull' }); ptrEnd(); G.aiming = false; $('aimMeter').classList.add('hide'); det.reset(); mulligan(); }
   if ((hit === 'bigL' || hit === 'bigR') && P.dwell >= 0.4) {
     // 가리키는 동안 계속 돈다 (처음 1초는 천천히)
     const sp = (isPutt() ? 1 : 4) * (P.dwell > 1.4 ? 2 : 1);

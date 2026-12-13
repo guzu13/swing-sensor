@@ -1,7 +1,7 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd, waterLevel } from './course.js?v=12132125';
+import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd, waterLevel } from './course.js?v=12132135';
 
 const COL = {
   tee: [104, 160, 70], fairway: [98, 158, 60], fairway2: [86, 144, 52], rough: [66, 112, 40], rough2: [60, 104, 36],
