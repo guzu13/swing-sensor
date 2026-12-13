@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js';
 import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12131815';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12131815b';
 import { createView } from './scene.js';
 import { createSfx } from './sfx.js';
-import { createPose, fakeBody } from './pose.js?v=12131815';
-import { createCheck } from './check.js?v=12131815';
+import { createPose, fakeBody } from './pose.js?v=12131815b';
+import { createCheck } from './check.js?v=12131815b';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -76,9 +76,22 @@ if (DEMO || TEST) window.__feed = (raw) => onSample(raw);   // 시험용
 const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [], fgap: 0, step: 0, gpu: '' };
 try { const gl = document.createElement('canvas').getContext('webgl'), x = gl.getExtension('WEBGL_debug_renderer_info'); W.gpu = gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); } catch (_) {}
 function wpush(o) { W.ev.push(o); }
+// 받은 신호를 핸드폰 시각대로 고르게 풀어 준다 (중계로 0.1초씩 뭉쳐 와도 채가 매끄럽게)
+const Q = []; let qOff = null;
+function enqueue(raw) {
+  const t = performance.now();
+  if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; W.n++;
+  if (W.plast) W.pgap = Math.max(W.pgap, raw[0] - W.plast); W.plast = raw[0];
+  const o = t - raw[0];
+  if (qOff === null || o < qOff || o - qOff > 5000) qOff = o; else qOff += (o - qOff) * 0.002;
+  Q.push(raw);
+}
+setInterval(() => {
+  const delay = lastSt && lastSt.via === 'relay' ? 170 : 35, t = performance.now();
+  if (Q.length > 300) Q.splice(0, Q.length - 30);
+  while (Q.length && Q[0][0] + qOff + delay <= t) onSample(Q.shift());
+}, 8);
 function onSample(raw) {
-  { const t = performance.now(); if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; W.n++;
-    if (W.plast) W.pgap = Math.max(W.pgap, raw[0] - W.plast); W.plast = raw[0]; }
   guessMount(raw);
   const s = fixMount(raw);
   if (check && check.isOpen) return check.onSample(s, raw);
@@ -115,7 +128,7 @@ function aimByTilt(roll, dt) {
   refreshAim();
 }
 if (!DEMO) {
-  window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) onSample(s); }, (st) => {
+  window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) enqueue(s); }, (st) => {
     sensorOn = st.sensor > 0;
     $('dot').className = 'dot ' + (sensorOn ? 'ok' : st.online ? 'wait' : '');
     $('conn').innerHTML = sensorOn ? (st.via === 'relay' ? '센서 연결됨 (인터넷 경유)' : '센서 연결됨') : `센서 코드 <b id="code">${st.code || '----'}</b>`;
