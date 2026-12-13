@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132040';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132040';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132040';
-import { createView } from './scene.js?v=12132040';
-import { createSfx } from './sfx.js?v=12132040';
-import { createPose, fakeBody } from './pose.js?v=12132040';
-import { createCheck } from './check.js?v=12132040';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132115';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132115';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132115';
+import { createView } from './scene.js?v=12132115';
+import { createSfx } from './sfx.js?v=12132115';
+import { createPose, fakeBody } from './pose.js?v=12132115';
+import { createCheck } from './check.js?v=12132115';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -98,7 +98,7 @@ function onSample(raw) {
   const s = fixMount(raw);
   if (check && check.isOpen) return check.onSample(s, raw);
   const evs = det.push(s);
-  for (const ev of evs) { if (ev.type === 'end') poseEnd(); if (ev.type !== 'aim') wpush({ e: ev.type, pk: ev.peak && Math.round(ev.peak), m: G.mode, ry: Math.round(s[8] * 10) / 10 }); }
+  for (const ev of evs) { if (ev.type === 'end') poseEnd(); if (ev.type !== 'pointer') wpush({ e: ev.type, pk: ev.peak && Math.round(ev.peak), m: G.mode, ry: Math.round(s[8] * 10) / 10 }); }
   G.rate = Math.hypot(s[4], s[5], s[6]);
   if (G.rate > 120) G.face = Math.max(-12, Math.min(12, (s[6] / (Math.abs(s[4]) || 1)) * 30));
   if (G.mode !== 'address') return;
@@ -112,18 +112,52 @@ function onSample(raw) {
       toast(`연습 스윙 · 헤드 <b>${head.toFixed(1)}</b> m/s`);
       addressStatus();
     }
-    if (ev.type === 'aimStart') { G.aiming = true; $('aimMeter').classList.remove('hide'); setStatus('wait', '조준 중'); }
-    if (ev.type === 'aim') aimByTilt(ev.roll, ev.dt);
-    if (ev.type === 'aimStep') { G.aim -= ev.dir * aimFlip() * (isPutt() ? 0.5 : 2) * D2R; G.aimTouched = true; refreshAim(); hud(); }
-    if (ev.type === 'aimEnd') { G.aiming = false; $('aimMeter').classList.add('hide'); addressStatus(); if (G.demoAim != null) { G.aim = G.demoAim; G.demoAim = null; refreshAim(); } }
+    if (ev.type === 'aimStart') { G.aiming = true; $('aimMeter').classList.remove('hide'); setStatus('wait', '조준 중'); ptrStart(ev.elev); }
+    if (ev.type === 'pointer') ptrMove(ev);
+    if (ev.type === 'aimEnd') { G.aiming = false; ptrEnd(); $('aimMeter').classList.add('hide'); addressStatus(); if (G.demoAim != null) { G.aim = G.demoAim; G.demoAim = null; refreshAim(); } }
     if (ev.type === 'mulligan') mulligan();
   }
 }
-// 조준 중 바늘: 채를 위로 들면 오른쪽, 아래로 내리면 왼쪽으로 기움 (실제 조준은 aimStep 한 칸씩)
-function aimByTilt(roll, dt) {
-  const r = roll * aimFlip();
-  G.roll = r;
-  $('aimNeedle').style.transform = `rotate(${Math.max(-60, Math.min(60, -r * 2))}deg)`;
+// ── 포인터: 핸드폰(채)을 마우스처럼. 좌우로 돌리면 좌우, 위아래로 들면 위아래. 1초 가만히 = 누름 ──
+const ptrFlip = () => (localStorage.getItem('golfPtrFlip') === '1' ? -1 : 1);
+const P = { x: 0.5, y: 0.5, e0: 0, tgt: null, dwell: 0, fired: false, lastAim: 0 };
+function ptrStart(elev) {
+  Object.assign(P, { x: 0.5, y: 0.5, e0: elev || 0, tgt: null, dwell: 0, fired: false });
+  $('bigMull').classList.toggle('hide', !G.snap);
+  $('ptrLayer').classList.remove('hide');
+  ptrDraw();
+}
+function ptrEnd() {
+  $('ptrLayer').classList.add('hide');
+  for (const id of ['bigL', 'bigR', 'bigMull']) $(id).classList.remove('on');
+  refreshAim(); hud();
+}
+function ptrDraw() {
+  const el = $('ptr');
+  el.style.transform = `translate(${P.x * innerWidth}px, ${P.y * innerHeight}px)`;
+  el.style.setProperty('--p', P.tgt ? Math.min(1, P.dwell / (P.tgt === 'bigMull' ? 1 : 0.4)) : 0);
+}
+function ptrMove(ev) {
+  P.x = Math.max(0.02, Math.min(0.98, P.x + ev.yaw * ptrFlip() / 40));          // 20° 돌리면 화면 끝
+  P.y = Math.max(0.03, Math.min(0.97, 0.5 - (ev.elev - P.e0) / 30));
+  const px = P.x * innerWidth, py = P.y * innerHeight;
+  let hit = null;
+  for (const id of ['bigL', 'bigR', 'bigMull']) {
+    const el = $(id); if (el.classList.contains('hide')) continue;
+    const r = el.getBoundingClientRect(), m = 24;
+    if (px > r.left - m && px < r.right + m && py > r.top - m && py < r.bottom + m) hit = id;
+  }
+  if (hit !== P.tgt) { if (P.tgt) $(P.tgt).classList.remove('on'); if (hit) $(hit).classList.add('on'); P.tgt = hit; P.dwell = 0; P.fired = false; }
+  else if (hit) P.dwell += ev.dt;
+  if (hit === 'bigMull' && P.dwell >= 1 && !P.fired) { P.fired = true; wpush({ e: 'ptr', t: 'mull' }); ptrEnd(); mulligan(); }
+  if ((hit === 'bigL' || hit === 'bigR') && P.dwell >= 0.4) {
+    // 가리키는 동안 계속 돈다 (처음 1초는 천천히)
+    const sp = (isPutt() ? 1 : 4) * (P.dwell > 1.4 ? 2 : 1);
+    G.aim += (hit === 'bigL' ? 1 : -1) * sp * ev.dt * D2R; G.aimTouched = true;
+    if (now - P.lastAim > 0.1) { P.lastAim = now; refreshAim(); }
+    if (!P.fired) { P.fired = true; wpush({ e: 'ptr', t: hit === 'bigL' ? 'L' : 'R' }); }
+  }
+  ptrDraw();
 }
 if (!DEMO) {
   window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) enqueue(s); }, (st) => {
@@ -544,7 +578,7 @@ setInterval(() => {
 // 출발 방향·휨 치우침 보정: 핸드폰을 묶은 각도 때문에 한쪽으로 쏠리므로, 내 실제 스윙 평균을 '똑바로'로 본다
 function unbias(sh) {
   if (DEMO || TEST || sh.dirRaw == null) return sh;
-  const key = isPutt() ? 'golfBiasP' : 'golfBias';
+  const key = isPutt() ? 'golfBiasP2' : 'golfBias2';
   let b = null; try { b = JSON.parse(localStorage.getItem(key)); } catch (_) {}
   if (!b) b = { d: sh.dirRaw, c: sh.curveRaw, n: 0 };
   const clamp = (v, l) => Math.max(-l, Math.min(l, v));

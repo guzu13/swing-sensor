@@ -1,5 +1,5 @@
 // 라운드 시작 전 장비 점검: ① 센서 연결 ② 채 방향 ③ 시험 스윙 ④ 카메라(선택) ⑤ 설정·코스
-import { SwingDetector } from './swing.js?v=12132040';
+import { SwingDetector } from './swing.js?v=12132115';
 
 const D2R = Math.PI / 180;
 export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null }) {
@@ -15,7 +15,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
       <div class="ckGrid">
         <section id="ck1"><b class="n">1</b><h4>센서 연결</h4><p id="ck1t"></p><i class="st"></i></section>
         <section id="ck2"><b class="n">2</b><h4>채 방향</h4><p id="ck2t"></p>
-          <div class="steps"><span id="ck2a">채 내리기</span><span id="ck2b">앞으로 수평 들기</span><span id="ck2c">조금 위로 들기</span></div><i class="st"></i></section>
+          <div class="steps"><span id="ck2a">채 내리기</span><span id="ck2b">화면 쪽으로 수평 들기</span><span id="ck2c">채끝으로 오른쪽 가리키기</span></div><i class="st"></i></section>
         <section id="ck3"><b class="n">3</b><h4>시험 스윙</h4><p id="ck3t"></p><div id="ck3v" class="num"></div><i class="st"></i></section>
         <section id="ck4"><b class="n">4</b><h4>카메라 <small>선택 · 패드를 목표 쪽에</small></h4>
           <canvas id="ckCam" width="240" height="180"></canvas><p id="ck4t"></p>
@@ -23,7 +23,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
         <section id="ck5"><b class="n">5</b><h4>코스 · 설정</h4>
           <div class="row" id="ckCourse"></div>
           <label><input type="checkbox" id="ckMount"> 핸드폰 거꾸로 묶음</label>
-          <label><input type="checkbox" id="ckFlip"> 조준 방향 반대로</label>
+          <label><input type="checkbox" id="ckFlip"> 포인터 좌우 반대로</label>
           <label><input type="checkbox" id="ckLefty"> 왼손잡이</label>
           <label><input type="checkbox" id="ckSnd"> 소리</label></section>
       </div>
@@ -39,8 +39,8 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
   }
   $('ckMount').checked = localStorage.getItem('golfMount') === '1';
   $('ckMount').onchange = () => localStorage.setItem('golfMount', $('ckMount').checked ? '1' : '0');
-  $('ckFlip').checked = localStorage.getItem('golfAimFlip') === '1';
-  $('ckFlip').onchange = () => localStorage.setItem('golfAimFlip', $('ckFlip').checked ? '1' : '0');
+  $('ckFlip').checked = localStorage.getItem('golfPtrFlip') === '1';
+  $('ckFlip').onchange = () => localStorage.setItem('golfPtrFlip', $('ckFlip').checked ? '1' : '0');
   $('ckLefty').checked = localStorage.getItem('golfLefty') === '1';
   $('ckLefty').onchange = () => localStorage.setItem('golfLefty', $('ckLefty').checked ? '1' : '0');
   $('ckSnd').checked = !sfx.muted;
@@ -74,14 +74,20 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
       }
     } else if (!S.down) S.downT = 0;
     if (S.down && Math.abs(gy) < 0.25) S.flat = true;
-    if (S.flat && !S.tilt && mag < 60) {
-      const roll = Math.asin(Math.max(-1, Math.min(1, gy))) / D2R;       // = -(위로 든 각도)
-      if (roll < -15 && roll > -50) {
-        // 위로 들었을 때 조준이 오른쪽(화면 -x 쪽, aim 감소)으로 가려면 roll*flip < 0
-        if (roll * flip() * tiltWant > 0) { const f = flip() === 1; localStorage.setItem('golfAimFlip', f ? '1' : '0'); $('ckFlip').checked = f; S.flipped = true; }
-        S.tilt = true;
-      }
+    // 수평으로 든 채 오른쪽으로 돌리면, 세로축 둘레로 돈 각도를 모아 포인터 좌우를 맞춘다
+    if (S.flat && !S.tilt) {
+      if (Math.abs(gy) < 0.4) {
+        const w = (s[4] * s[7] + s[5] * s[8] + s[6] * s[9]) / G;
+        const dt = S.lastT ? Math.min(0.05, (s[0] - S.lastT) / 1000) : 0;
+        S.yaw = (S.yaw || 0) + (Math.abs(w) < 3 ? 0 : w * dt);
+        if (Math.abs(S.yaw) > 20) {
+          const f = S.yaw < 0;                       // 오른쪽으로 돌렸는데 - 로 잡히면 반대
+          localStorage.setItem('golfPtrFlip', f ? '1' : '0'); $('ckFlip').checked = f; S.flipped = f;
+          S.tilt = true;
+        }
+      } else S.yaw = 0;
     }
+    S.lastT = s[0];
     for (const ev of det.push(s)) {
       if (ev.type === 'practice' || ev.type === 'impact') S.swings.push({ peak: ev.peak, axes: ev.axes });
     }
@@ -101,7 +107,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
       S.conn ? `연결됨 · 신호 <b>${Math.round(S.rate)}</b>회/초${S.rate > 0 && S.rate < 20 ? ' (느려요: 핸드폰 화면을 켜 두세요)' : ''}` : `핸드폰 <b>sensor</b> 페이지에서 코드 <b class="code">${S.code}</b> 입력`);
     // 2
     for (const [k, v] of [['ck2a', S.down], ['ck2b', S.flat], ['ck2c', S.tilt]]) $(k).className = v ? 'ok' : '';
-    mark('ck2', S.tilt ? 'ok' : S.conn ? 'wait' : 'todo', S.tilt ? (S.flipped || S.mounted ? '방향 자동으로 맞춤' : '방향 확인') : !S.down ? '채를 어드레스처럼 내려 보세요' : !S.flat ? '채를 앞으로 수평이 되게 들어 보세요' : '수평에서 조금 위로 들어 보세요 (위 → 오른쪽)');
+    mark('ck2', S.tilt ? 'ok' : S.conn ? 'wait' : 'todo', S.tilt ? (S.flipped || S.mounted ? '방향 자동으로 맞춤' : '방향 확인') : !S.down ? '채를 어드레스처럼 내려 보세요' : !S.flat ? '채를 화면 쪽으로 수평이 되게 들어 보세요' : '채끝으로 화면 오른쪽을 가리켜 보세요');
     // 3
     const sw = S.swings.slice(-2);
     mark('ck3', sw.length >= 2 ? 'ok' : S.conn ? 'wait' : 'todo', sw.length >= 2 ? '좋아요' : `빈 스윙 ${2 - sw.length}번 더`);
