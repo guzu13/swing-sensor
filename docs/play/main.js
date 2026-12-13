@@ -51,8 +51,28 @@ const clubKind = (id) => (id === 'PT' ? 'putter' : id === 'DR' || id === '3W' ? 
 let fakeQ = [];
 let sensorOn = false;
 let check = null, lastSt = null;
-function onSample(s) {
-  if (check && check.isOpen) return check.onSample(s);
+// 핸드폰을 위아래 거꾸로 묶었으면 (화면 위쪽이 헤드 쪽) x·y 축을 뒤집어 쓴다
+const mountFlip = () => localStorage.getItem('golfMount') === '1';
+const fixMount = (s) => (mountFlip() ? [s[0], -s[1], -s[2], s[3], -s[4], -s[5], s[6], -s[7], -s[8], s[9]] : s);
+// 자동으로 알아채기: 가만히 든 채가 '위'를 향해 3초 넘게 있고, 아래로 1초 가만히 있던 적이 없으면 거꾸로 묶은 것
+const mountGuess = { upT: 0, downT: 0, sure: false, last: 0 };
+function guessMount(s) {
+  if (mountGuess.sure) return;
+  const g = fixMount(s), G = Math.hypot(g[7], g[8], g[9]) || 9.8, gy = g[8] / G, still = Math.hypot(g[4], g[5], g[6]) < 25;
+  const dt = mountGuess.last ? Math.min(0.1, (s[0] - mountGuess.last) / 1000) : 0; mountGuess.last = s[0];
+  mountGuess.upT = still && gy < -0.75 ? mountGuess.upT + dt : 0;
+  if (still && gy > 0.75) { mountGuess.downT += dt; if (mountGuess.downT > 1.5) mountGuess.sure = true; }
+  if (mountGuess.upT > 3) {
+    localStorage.setItem('golfMount', mountFlip() ? '0' : '1');
+    mountGuess.sure = true; det.reset && det.reset();
+    toast('핸드폰 방향을 뒤집어 맞췄어요');
+  }
+}
+if (DEMO || TEST) window.__feed = (raw) => onSample(raw);   // 시험용
+function onSample(raw) {
+  guessMount(raw);
+  const s = fixMount(raw);
+  if (check && check.isOpen) return check.onSample(s, raw);
   const evs = det.push(s);
   for (const ev of evs) if (ev.type === 'end') poseEnd();
   G.rate = Math.hypot(s[4], s[5], s[6]);

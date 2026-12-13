@@ -22,6 +22,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
           <div class="row"><button class="btn" id="ckCamOn">카메라 켜기</button><button class="btn ghost" id="ckCamOff">안 쓰기</button></div><i class="st"></i></section>
         <section id="ck5"><b class="n">5</b><h4>코스 · 설정</h4>
           <div class="row" id="ckCourse"></div>
+          <label><input type="checkbox" id="ckMount"> 핸드폰 거꾸로 묶음</label>
           <label><input type="checkbox" id="ckFlip"> 조준 방향 반대로</label>
           <label><input type="checkbox" id="ckLefty"> 왼손잡이</label>
           <label><input type="checkbox" id="ckSnd"> 소리</label></section>
@@ -36,6 +37,8 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
     b.onclick = () => { if (id === courseId) return; localStorage.setItem('golfCourse', id); const u = new URL(location.href); u.searchParams.set('course', id); location.href = u; };
     $('ckCourse').appendChild(b);
   }
+  $('ckMount').checked = localStorage.getItem('golfMount') === '1';
+  $('ckMount').onchange = () => localStorage.setItem('golfMount', $('ckMount').checked ? '1' : '0');
   $('ckFlip').checked = localStorage.getItem('golfAimFlip') === '1';
   $('ckFlip').onchange = () => localStorage.setItem('golfAimFlip', $('ckFlip').checked ? '1' : '0');
   $('ckLefty').checked = localStorage.getItem('golfLefty') === '1';
@@ -57,12 +60,19 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
   }
   const flip = () => (localStorage.getItem('golfAimFlip') === '1' ? -1 : 1);
 
-  function onSample(s) {
+  function onSample(s, raw = s) {
     S.n++;
     if (!S.open) return;
     const G = Math.hypot(s[7], s[8], s[9]) || 9.8, gy = s[8] / G;
     const mag = Math.hypot(s[4], s[5], s[6]);
-    if (gy > 0.7 && mag < 40) S.down = true;
+    // 채를 내렸는데 '위'로 잡히면 핸드폰을 거꾸로 묶은 것 → 뒤집기
+    if (!S.down && mag < 40 && Math.abs(gy) > 0.7) {
+      S.downT = (S.downT || 0) + 1;
+      if (S.downT > 40) {
+        if (gy < 0) { const f = localStorage.getItem('golfMount') !== '1'; localStorage.setItem('golfMount', f ? '1' : '0'); $('ckMount').checked = f; S.mounted = true; }
+        S.down = true;
+      }
+    } else if (!S.down) S.downT = 0;
     if (S.down && Math.abs(gy) < 0.3) S.flat = true;
     if (S.flat && !S.tilt && Math.abs(gy) < 0.3) {
       const roll = Math.atan2(s[7], s[9]) / D2R;
@@ -91,7 +101,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
       S.conn ? `연결됨 · 신호 <b>${Math.round(S.rate)}</b>회/초${S.rate > 0 && S.rate < 20 ? ' (느려요: 핸드폰 화면을 켜 두세요)' : ''}` : `핸드폰 <b>sensor</b> 페이지에서 코드 <b class="code">${S.code}</b> 입력`);
     // 2
     for (const [k, v] of [['ck2a', S.down], ['ck2b', S.flat], ['ck2c', S.tilt]]) $(k).className = v ? 'ok' : '';
-    mark('ck2', S.tilt ? 'ok' : S.conn ? 'wait' : 'todo', S.tilt ? (S.flipped ? '방향 맞춤 (조준 반대로 켬)' : '방향 확인') : !S.down ? '채를 어드레스처럼 내려 보세요' : !S.flat ? '채를 가로로 들어 보세요' : '가로로 든 채 오른쪽으로 기울여 보세요');
+    mark('ck2', S.tilt ? 'ok' : S.conn ? 'wait' : 'todo', S.tilt ? (S.flipped || S.mounted ? '방향 자동으로 맞춤' : '방향 확인') : !S.down ? '채를 어드레스처럼 내려 보세요' : !S.flat ? '채를 가로로 들어 보세요' : '가로로 든 채 오른쪽으로 기울여 보세요');
     // 3
     const sw = S.swings.slice(-2);
     mark('ck3', sw.length >= 2 ? 'ok' : S.conn ? 'wait' : 'todo', sw.length >= 2 ? '좋아요' : `빈 스윙 ${2 - sw.length}번 더`);
