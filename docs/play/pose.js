@@ -82,6 +82,7 @@ export function createPose() {
       const opts = (delegate) => ({ baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 });
       try { lm = await vision.PoseLandmarker.createFromOptions(files, opts('GPU')); }
       catch (_) { lm = await vision.PoseLandmarker.createFromOptions(files, opts('CPU')); }
+      try { detect(video, performance.now()); } catch (_) {}     // 첫 분석은 오래 걸려서 미리 한 번 (켤 때만 멈칫)
       running = true; set('on');
       loop();
     } catch (e) {
