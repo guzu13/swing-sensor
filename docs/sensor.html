@@ -41,6 +41,7 @@ let link = null, running = false, testing = null, queue = [], count = 0, lock = 
 const STATE = {
   connecting: ['wait', '패드 찾는 중'], open: ['ok', '패드 연결됨'], closed: ['', '연결 끊김 · 다시 연결 중'],
   nohost: ['', '패드를 못 찾음 · 코드 확인'], error: ['', '연결 오류 · 다시 시도 중'],
+  relay: ['ok', '패드 연결됨 (인터넷 경유)'],
 };
 function startLink(code) {
   localStorage.setItem('swingJoin', code);
