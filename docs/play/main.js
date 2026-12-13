@@ -69,12 +69,17 @@ function guessMount(s) {
   }
 }
 if (DEMO || TEST) window.__feed = (raw) => onSample(raw);   // 시험용
+// ── 원격 살펴보기: 1초마다 받는 속도·끊김·화면 속도를 중계로 알림 ──
+const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [] };
+function wpush(o) { W.ev.push(o); }
 function onSample(raw) {
+  { const t = performance.now(); if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; W.n++;
+    if (W.plast) W.pgap = Math.max(W.pgap, raw[0] - W.plast); W.plast = raw[0]; }
   guessMount(raw);
   const s = fixMount(raw);
   if (check && check.isOpen) return check.onSample(s, raw);
   const evs = det.push(s);
-  for (const ev of evs) if (ev.type === 'end') poseEnd();
+  for (const ev of evs) { if (ev.type === 'end') poseEnd(); if (ev.type !== 'aim') wpush({ e: ev.type, pk: ev.peak && Math.round(ev.peak), m: G.mode, ry: Math.round(s[8] * 10) / 10 }); }
   G.rate = Math.hypot(s[4], s[5], s[6]);
   if (G.rate > 120) G.face = Math.max(-12, Math.min(12, (s[6] / (Math.abs(s[4]) || 1)) * 30));
   if (G.mode !== 'address') return;
@@ -105,7 +110,7 @@ function aimByTilt(roll, dt) {
   refreshAim();
 }
 if (!DEMO) {
-  Link.host((m) => { if (m.type === 's') for (const s of m.d) onSample(s); }, (st) => {
+  window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) onSample(s); }, (st) => {
     sensorOn = st.sensor > 0;
     $('dot').className = 'dot ' + (sensorOn ? 'ok' : st.online ? 'wait' : '');
     $('conn').innerHTML = sensorOn ? (st.via === 'relay' ? '센서 연결됨 (인터넷 경유)' : '센서 연결됨') : `센서 코드 <b id="code">${st.code || '----'}</b>`;
@@ -289,6 +294,7 @@ function shoot(sh) {
     const l = launch(G.club, head, sh.dirDeg, sh.curveDeg, G.aim, LIE_FACTOR[G.lie]);
     G.res = simulate(G.ball, l, G.h.wind, G.gr);
     G.shotInfo = { head, ball: l.ballSpeed, launch: l.launchDeg, spin: Math.round(l.spin), carry: G.res.carry, total: G.res.total, face: sh.curveDeg };
+    wpush({ e: 'shot', head: +head.toFixed(1), dir: +sh.dirDeg.toFixed(1), curve: +sh.curveDeg.toFixed(1), carry: Math.round(G.res.carry), aim: Math.round(G.aim / D2R) });
     setStatus('', '나이스 스윙');
     $('pipT').textContent = `${head.toFixed(1)} m/s · ${faceText(sh.curveDeg)}`;
   }
@@ -514,6 +520,11 @@ function rail() {
     b.querySelector('i').textContent = c.id === 'PT' ? '' : Math.round(c.carry * (LIE_FACTOR[G.lie] || 1));
   }
 }
+setInterval(() => {
+  if (!window.__link) { W.ev = []; return; }
+  window.__link.watch({ t: Date.now(), hz: W.n, gap: Math.round(W.gap), pgap: Math.round(W.pgap), fps: W.fr, via: lastSt && lastSt.via, mode: G.mode, chk: !!(check && check.isOpen), st: $('statusT').textContent, mount: localStorage.getItem('golfMount'), flip: localStorage.getItem('golfAimFlip'), low: localStorage.getItem('golfQuality'), pose: pose.status, ev: W.ev });
+  W.n = 0; W.gap = 0; W.pgap = 0; W.fr = 0; W.ev = [];
+}, 1000);
 function setStatus(dot, text) {
   $('rdot').className = 'dot ' + dot; $('statusT').textContent = text;
   $('status').classList.toggle('ready', dot === 'ok');
@@ -771,7 +782,7 @@ if (RECORD) {
   let fpsN = 0, fpsT = 0;
   const lowNow = params.has('low') || localStorage.getItem('golfQuality') === 'low';
   const loop = (t) => {
-    const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t; step(dt);
+    const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t; step(dt); W.fr++;
     if (!lowNow && now > 1.5 && fpsT < 5) {
       fpsN++; fpsT += raw;
       if (fpsT >= 5 && fpsN / fpsT < 28) { localStorage.setItem('golfQuality', 'low'); location.reload(); return; }
