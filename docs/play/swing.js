@@ -2,14 +2,15 @@
 // 샘플: [t(ms), ax, ay, az, gx, gy, gz, Gx, Gy, Gz]   g* = 회전 속도 °/s, G* = 중력 포함 가속도
 // 핸드폰은 샤프트를 따라 붙이고(위쪽이 그립 쪽) 화면이 위를 보게 한다.
 //   채를 내리면(어드레스) Gy ≈ +9.8, 채를 가로로 들면 Gy ≈ 0, 채를 위로 들면 Gy ≈ -9.8
-// 조준: 채를 앞으로 들어 수평보다 위 → 오른쪽, 아래 → 왼쪽 (roll < 0 이 오른쪽)
+// 조준: 채를 앞으로 수평으로 들고, 위로 살짝 들었다 돌아오면 오른쪽 한 칸, 아래로 살짝 내렸다 돌아오면 왼쪽 한 칸
+//       (계속 들고 있으면 0.35초마다 한 칸씩). aimStep dir +1 = 오른쪽
 // 준비: 채를 내리고 readyMs(기본 5초) 가만히
 export class SwingDetector {
   constructor() { this.putt = false; this.readyMs = 5000; this.reset(); }
   setPutt(on) { this.putt = on; this.reset(); }
   reset() {
     this.ready = false; this.stillSince = null; this.sw = null; this.last = 0;
-    this.angle = 0; this.axis = -1; this.sign = 1; this.aiming = false; this.shakes = []; this.upSince = null; this.aimSince = null; this.moveSince = null; this.cnt = -1; this.armed = null;
+    this.angle = 0; this.axis = -1; this.sign = 1; this.aiming = false; this.shakes = []; this.upSince = null; this.aimSince = null; this.moveSince = null; this.cnt = -1; this.armed = null; this.tap = 0; this.tapT = 0; this.tapN = 0;
   }
   get th() { return this.putt ? { still: 12, start: 30, end: 10 } : { still: 40, start: 330, end: 90 }; }
 
@@ -49,11 +50,17 @@ export class SwingDetector {
       return ev;
     }
 
-    // ── 조준: 채를 앞으로 들고 위·아래로 (0.3초 넘게 머물러야 시작, 백스윙 중 스치는 건 무시) ──
-    if (flat && mag < 80 && !swinging) {
+    // ── 조준: 수평으로 0.3초 넘게 들어야 시작 (백스윙 중 스치는 건 무시) ──
+    if (flat && (this.aiming || mag < 80) && !swinging) {
       if (this.aimSince === null) this.aimSince = s[0];
       if (this.aiming || s[0] - this.aimSince > 300) {
-        if (!this.aiming) { this.aiming = true; ev.push({ type: 'aimStart' }); }
+        if (!this.aiming) { this.aiming = true; this.tap = 0; ev.push({ type: 'aimStart' }); }
+        // 위(+10° 넘게)·아래(-9° 넘게)로 갔다가 수평(±5°)으로 돌아오면 한 칸. 오래 머물면 이어서
+        const z = elev > 10 ? 1 : elev < -9 ? -1 : Math.abs(elev) < 5 ? 0 : this.tap;
+        if (z !== this.tap) {
+          if (z === 0 && this.tapN === 0) ev.push({ type: 'aimStep', dir: this.tap });
+          this.tap = z; this.tapT = s[0]; this.tapN = 0;
+        } else if (z !== 0 && s[0] - this.tapT > 700 + this.tapN * 350) { this.tapN++; ev.push({ type: 'aimStep', dir: z }); }
         ev.push({ type: 'aim', roll: -elev, dt });
         this.ready = false; this.stillSince = null; this.angle = 0; this.cnt = -1;
         return ev;
@@ -115,10 +122,12 @@ export function swingToShot(sw) {
   const others = [0, 1, 2].filter((i) => i !== main);
   const m = Math.abs(sw.axes[main]) || 1;
   const clamp = (v, l) => Math.max(-l, Math.min(l, v));
+  const dirRaw = sw.axes[others[0]] / m * 30, curveRaw = sw.axes[others[1]] / m * 30;
   return {
     omega: sw.peak * Math.PI / 180,
-    dirDeg: clamp(sw.axes[others[0]] / m * 30, 15),      // + 오른쪽 출발
-    curveDeg: clamp(sw.axes[others[1]] / m * 30, 12),    // + 오른쪽으로 휨(슬라이스)
+    dirDeg: clamp(dirRaw, 15),      // + 오른쪽 출발
+    curveDeg: clamp(curveRaw, 12),    // + 오른쪽으로 휨(슬라이스)
+    dirRaw, curveRaw,
   };
 }
 
@@ -154,17 +163,17 @@ export function fakeSwing(t0, peakDeg, dirRatio, curveRatio, rand, opts = {}) {
 export function fakePractice(t0, peakDeg, rand) {
   return fakeSwing(t0, peakDeg, 0, 0, rand, { still: 0 }).map((s, i) => s);
 }
-// 조준: 채를 앞으로 들고 ms 동안 위·아래로 (rollDeg < 0 이면 위로 = 오른쪽)
+// 조준: 채를 수평으로 들고 위(rollDeg<0, 오른쪽)·아래로 ms/500 번 툭툭
 export function fakeAim(t0, rollDeg, ms, rand) {
   const out = []; let t = t0;
-  const lift = 400;
-  for (let k = 0; k < lift; k += 10, t += 10) { const u = k / lift, a = (1 - u) * Math.PI / 2; out.push(sample(t, [20, 0, 0], [0, Math.sin(a) * 9.8, Math.cos(a) * 9.8], rand)); }
-  for (let k = 0; k < 400; k += 10, t += 10) out.push(sample(t, [0, 0, 0], [0, 0, 9.8], rand));   // 먼저 수평으로
-  ms += 300;
-  for (let k = 0; k < ms; k += 10, t += 10) {
-    const u = Math.min(1, k / 300, (ms - k) / 300), e = -rollDeg * u * Math.PI / 180;
-    out.push(sample(t, [0, 0, 0], [0, -Math.sin(e) * 9.8, Math.cos(e) * 9.8], rand));
+  const g = (e) => [0, -Math.sin(e * Math.PI / 180) * 9.8, Math.cos(e * Math.PI / 180) * 9.8];
+  for (let k = 0; k < 400; k += 10, t += 10) { const a = (1 - k / 400) * -90; out.push(sample(t, [20, 0, 0], g(a), rand)); }
+  for (let k = 0; k < 400; k += 10, t += 10) out.push(sample(t, [0, 0, 0], g(0), rand));
+  const n = Math.max(1, Math.round(ms / 500)), e = -Math.sign(rollDeg) * 18;
+  for (let j = 0; j < n; j++) {
+    for (let k = 0; k < 250; k += 10, t += 10) out.push(sample(t, [0, 0, 0], g(e), rand));
+    for (let k = 0; k < 250; k += 10, t += 10) out.push(sample(t, [0, 0, 0], g(0), rand));
   }
-  for (let k = 0; k < lift; k += 10, t += 10) { const u = k / lift, a = u * Math.PI / 2; out.push(sample(t, [-20, 0, 0], [0, Math.sin(a) * 9.8, Math.cos(a) * 9.8], rand)); }
+  for (let k = 0; k < 400; k += 10, t += 10) { const a = (k / 400) * -90; out.push(sample(t, [-20, 0, 0], g(a), rand)); }
   return out;
 }

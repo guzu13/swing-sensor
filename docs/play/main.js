@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132010';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132010';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132010';
-import { createView } from './scene.js?v=12132010';
-import { createSfx } from './sfx.js?v=12132010';
-import { createPose, fakeBody } from './pose.js?v=12132010';
-import { createCheck } from './check.js?v=12132010';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132040';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132040';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132040';
+import { createView } from './scene.js?v=12132040';
+import { createSfx } from './sfx.js?v=12132040';
+import { createPose, fakeBody } from './pose.js?v=12132040';
+import { createCheck } from './check.js?v=12132040';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -106,7 +106,7 @@ function onSample(raw) {
     if (ev.type === 'ready') { setStatus('ok', isPutt() ? '준비 완료 · 퍼팅하세요' : '준비 완료 · 스윙!'); poseMark('address'); }
     if (ev.type === 'count') setStatus('wait', ev.n ? `준비 ${ev.n}` : (isPutt() ? '퍼터를 대고 5초 멈추세요' : '채를 내리고 5초 멈추세요'));
     if (ev.type === 'down') sfx.play('whoosh', { speed: 40 });
-    if (ev.type === 'impact') { G.swingT = now; poseMark('impact'); shoot(swingToShot(ev)); }
+    if (ev.type === 'impact') { G.swingT = now; poseMark('impact'); shoot(unbias(swingToShot(ev))); }
     if (ev.type === 'practice') {
       const head = ev.peak * D2R * clubById(G.club).R;
       toast(`연습 스윙 · 헤드 <b>${head.toFixed(1)}</b> m/s`);
@@ -114,20 +114,16 @@ function onSample(raw) {
     }
     if (ev.type === 'aimStart') { G.aiming = true; $('aimMeter').classList.remove('hide'); setStatus('wait', '조준 중'); }
     if (ev.type === 'aim') aimByTilt(ev.roll, ev.dt);
+    if (ev.type === 'aimStep') { G.aim -= ev.dir * aimFlip() * (isPutt() ? 0.5 : 2) * D2R; G.aimTouched = true; refreshAim(); hud(); }
     if (ev.type === 'aimEnd') { G.aiming = false; $('aimMeter').classList.add('hide'); addressStatus(); if (G.demoAim != null) { G.aim = G.demoAim; G.demoAim = null; refreshAim(); } }
     if (ev.type === 'mulligan') mulligan();
   }
 }
-// 채를 앞으로 들고 수평보다 위 → 오른쪽, 아래 → 왼쪽 (7° 안은 멈춤, 많이 기울일수록 빨리)
+// 조준 중 바늘: 채를 위로 들면 오른쪽, 아래로 내리면 왼쪽으로 기움 (실제 조준은 aimStep 한 칸씩)
 function aimByTilt(roll, dt) {
   const r = roll * aimFlip();
   G.roll = r;
-  const a = Math.abs(r);
-  const maxRate = isPutt() ? 2.5 : 6;
-  const rate = a < 7 ? 0 : Math.min(maxRate, (a - 7) / 18 * maxRate) * Math.sign(r);
-  G.aim += rate * dt * D2R;
-  $('aimNeedle').style.transform = `rotate(${Math.max(-60, Math.min(60, -r))}deg)`;
-  refreshAim();
+  $('aimNeedle').style.transform = `rotate(${Math.max(-60, Math.min(60, -r * 2))}deg)`;
 }
 if (!DEMO) {
   window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) enqueue(s); }, (st) => {
@@ -268,7 +264,8 @@ function refreshAim() {
     $('puttBar').classList.add('hide');
   }
   camAddress(false);
-  $('aimVal').textContent = `${((G.aim - defaultAim()) / D2R).toFixed(1)}°`;
+  const off = (defaultAim() - G.aim) / D2R;     // + 오른쪽
+  $('aimVal').textContent = Math.abs(off) < 0.25 ? '추천 방향' : `${off > 0 ? '오른쪽' : '왼쪽'} ${Math.abs(off).toFixed(isPutt() ? 1 : 0)}°`;
   drawMap();
 }
 function addressStatus() {
@@ -313,7 +310,7 @@ function shoot(sh) {
     const l = launch(G.club, head, sh.dirDeg, sh.curveDeg, G.aim, LIE_FACTOR[G.lie]);
     G.res = simulate(G.ball, l, G.h.wind, G.gr);
     G.shotInfo = { head, ball: l.ballSpeed, launch: l.launchDeg, spin: Math.round(l.spin), carry: G.res.carry, total: G.res.total, face: sh.curveDeg };
-    wpush({ e: 'shot', head: +head.toFixed(1), dir: +sh.dirDeg.toFixed(1), curve: +sh.curveDeg.toFixed(1), carry: Math.round(G.res.carry), aim: Math.round(G.aim / D2R) });
+    wpush({ e: 'shot', head: +head.toFixed(1), dir: +sh.dirDeg.toFixed(1), curve: +sh.curveDeg.toFixed(1), carry: Math.round(G.res.carry), aim: Math.round((defaultAim() - G.aim) / D2R) });
     setStatus('', '나이스 스윙');
     $('pipT').textContent = `${head.toFixed(1)} m/s · ${faceText(sh.curveDeg)}`;
   }
@@ -544,6 +541,20 @@ setInterval(() => {
   window.__link.watch({ t: Date.now(), hz: W.n, gap: Math.round(W.gap), pgap: Math.round(W.pgap), fps: W.fr, sc: view.scale, fgap: Math.round(W.fgap), step: Math.round(W.step * 10) / 10, pms: Math.round(pose.ms || 0), gpu: W.gpu, px: devicePixelRatio, w: innerWidth, h: innerHeight, vis: document.visibilityState, via: lastSt && lastSt.via, mode: G.mode, chk: !!(check && check.isOpen), st: $('statusT').textContent, mount: localStorage.getItem('golfMount'), flip: localStorage.getItem('golfAimFlip'), low: localStorage.getItem('golfQuality'), pose: pose.status, ev: W.ev });
   W.n = 0; W.gap = 0; W.pgap = 0; W.fr = 0; W.ev = []; W.fgap = 0; W.step = 0; pose.ms = 0;
 }, 1000);
+// 출발 방향·휨 치우침 보정: 핸드폰을 묶은 각도 때문에 한쪽으로 쏠리므로, 내 실제 스윙 평균을 '똑바로'로 본다
+function unbias(sh) {
+  if (DEMO || TEST || sh.dirRaw == null) return sh;
+  const key = isPutt() ? 'golfBiasP' : 'golfBias';
+  let b = null; try { b = JSON.parse(localStorage.getItem(key)); } catch (_) {}
+  if (!b) b = { d: sh.dirRaw, c: sh.curveRaw, n: 0 };
+  const clamp = (v, l) => Math.max(-l, Math.min(l, v));
+  const out = { ...sh, dirDeg: clamp(sh.dirRaw - b.d, 15), curveDeg: clamp(sh.curveRaw - b.c, 12) };
+  b.n = Math.min(b.n + 1, 12);
+  b.d += (sh.dirRaw - b.d) / b.n; b.c += (sh.curveRaw - b.c) / b.n;
+  localStorage.setItem(key, JSON.stringify(b));
+  wpush({ e: 'bias', d: Math.round(b.d * 10) / 10, c: Math.round(b.c * 10) / 10, raw: Math.round(sh.dirRaw * 10) / 10 });
+  return out;
+}
 function setStatus(dot, text) {
   $('rdot').className = 'dot ' + dot; $('statusT').textContent = text;
   $('status').classList.toggle('ready', dot === 'ok');
@@ -661,12 +672,12 @@ function turnAim(d) {
 }
 $('clubPrev').onclick = () => changeClub(-1);
 $('clubNext').onclick = () => changeClub(1);
-$('aimL').onclick = () => turnAim(-1);
-$('aimR').onclick = () => turnAim(1);
+$('aimL').onclick = () => turnAim(1);
+$('aimR').onclick = () => turnAim(-1);
 $('mull').onclick = () => mulligan();
 $('testBtn').onclick = () => { if (G.mode === 'address') testSwing({ dir: (rand() - 0.5) * 5, curve: (rand() - 0.5) * 6, err: (rand() - 0.5) * 16 }); };
 addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowLeft') turnAim(-1); if (e.key === 'ArrowRight') turnAim(1);
+  if (e.key === 'ArrowLeft') turnAim(1); if (e.key === 'ArrowRight') turnAim(-1);
   if (e.key === 'ArrowUp') changeClub(-1); if (e.key === 'ArrowDown') changeClub(1);
   if (e.key === 'm' || e.key === 'M') mulligan();
 });
