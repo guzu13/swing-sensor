@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132135';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132135';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132135';
-import { createView } from './scene.js?v=12132135';
-import { createSfx } from './sfx.js?v=12132135';
-import { createPose, fakeBody } from './pose.js?v=12132135';
-import { createCheck } from './check.js?v=12132135';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132145';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132145';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132145';
+import { createView } from './scene.js?v=12132145';
+import { createSfx } from './sfx.js?v=12132145';
+import { createPose, fakeBody } from './pose.js?v=12132145';
+import { createCheck } from './check.js?v=12132145';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -238,10 +238,29 @@ function startHole(i) {
   after(4.4, () => { hideBanner(); toAddress(); });
 }
 
+// ── 내 거리: 실제로 친 캐리를 쌓아 채별 거리로 (처음엔 표준 거리 × 내 비율) ──
+const MY_KEY = 'golfMyCarry';
+function myData() { try { return JSON.parse(localStorage.getItem(MY_KEY)) || { k: 1, n: 0, per: {} }; } catch (_) { return { k: 1, n: 0, per: {} }; } }
+function myCarry(id) {
+  const c = clubById(id); if (!c || !c.carry) return 0;
+  if (DEMO || TEST) return c.carry;
+  const d = myData(), p = d.per[id];
+  return p && p.n >= 2 ? p.c : c.carry * d.k;
+}
+function learnCarry(id, carry, head) {
+  if (DEMO || TEST || id === 'PT' || head < 8) return;              // 헛스윙·톡 친 건 빼고
+  const nominal = clubById(id).carry, d = myData();
+  const r = Math.max(0.15, Math.min(1.3, carry / nominal));
+  d.n = Math.min(d.n + 1, 10); d.k += (r - d.k) / d.n;
+  const p = d.per[id] || (d.per[id] = { c: carry, n: 0 });
+  p.n = Math.min(p.n + 1, 8); p.c += (carry - p.c) / p.n;
+  localStorage.setItem(MY_KEY, JSON.stringify(d));
+  wpush({ e: 'my', club: id, carry: Math.round(carry), k: Math.round(d.k * 100) / 100, avg: Math.round(p.c), n: p.n });
+}
 function defaultAim() {
   const b = G.ball;
-  if (isPutt() || remain() <= clubById(G.club).carry * LIE_FACTOR[G.lie] * 1.1) return Math.atan2(G.h.pin[0] - b[0], G.h.pin[1] - b[2]);
-  const reach = clubById(G.club).carry * LIE_FACTOR[G.lie] * 1.05;
+  if (isPutt() || remain() <= myCarry(G.club) * LIE_FACTOR[G.lie] * 1.1) return Math.atan2(G.h.pin[0] - b[0], G.h.pin[1] - b[2]);
+  const reach = myCarry(G.club) * LIE_FACTOR[G.lie] * 1.05;
   const s = lineInfo(G.h, b[0], b[2]).s;
   let best = null;
   for (let t = s; t < lineLength(G.h) + 40; t += 2) {
@@ -253,7 +272,7 @@ function defaultAim() {
 }
 function aimTarget() {
   const b = G.ball, dx = Math.sin(G.aim), dz = Math.cos(G.aim);
-  const len = isPutt() ? remain() : Math.min(clubById(G.club).carry * LIE_FACTOR[G.lie], remain() + 5);
+  const len = isPutt() ? remain() : Math.min(myCarry(G.club) * LIE_FACTOR[G.lie], remain() + 5);
   const x = b[0] + dx * len, z = b[2] + dz * len;
   return [x, gy(x, z), z];
 }
@@ -261,7 +280,7 @@ function aimTarget() {
 const allowed = (id) => (id === 'DR' ? isTee() : true);
 function recommend() {
   if (G.lie === 'green' || (G.lie === 'fringe' && remain() < 25) || (G.lie === 'fairway' && remain() < 10)) return 'PT';
-  return autoClub(remain() / LIE_FACTOR[G.lie], G.lie, isTee());
+  return autoClub(remain() / LIE_FACTOR[G.lie], G.lie, isTee(), (c) => myCarry(c.id));
 }
 
 function toAddress() {
@@ -344,7 +363,8 @@ function shoot(sh) {
     const l = launch(G.club, head, sh.dirDeg, sh.curveDeg, G.aim, LIE_FACTOR[G.lie]);
     G.res = simulate(G.ball, l, G.h.wind, G.gr);
     G.shotInfo = { head, ball: l.ballSpeed, launch: l.launchDeg, spin: Math.round(l.spin), carry: G.res.carry, total: G.res.total, face: sh.curveDeg };
-    wpush({ e: 'shot', head: +head.toFixed(1), dir: +sh.dirDeg.toFixed(1), curve: +sh.curveDeg.toFixed(1), carry: Math.round(G.res.carry), aim: Math.round((defaultAim() - G.aim) / D2R) });
+    learnCarry(G.club, G.res.carry / (LIE_FACTOR[G.lie] || 1), head);
+    wpush({ e: 'shot', club: G.club, head: +head.toFixed(1), dir: +sh.dirDeg.toFixed(1), curve: +sh.curveDeg.toFixed(1), carry: Math.round(G.res.carry), aim: Math.round((defaultAim() - G.aim) / D2R) });
     setStatus('', '나이스 스윙');
     $('pipT').textContent = `${head.toFixed(1)} m/s · ${faceText(sh.curveDeg)}`;
   }
@@ -542,7 +562,7 @@ function hud() {
   $('hLie').className = 'chip lie-' + G.lie;
   const c = clubById(G.club);
   $('club').textContent = c.name; $('clubAbbr').textContent = c.id;
-  $('clubCarry').textContent = c.id === 'PT' ? (G.lie === 'green' ? `${remain().toFixed(1)}m` : '-') : `${Math.round(c.carry * (LIE_FACTOR[G.lie] || 1))}m`;
+  $('clubCarry').textContent = c.id === 'PT' ? (G.lie === 'green' ? `${remain().toFixed(1)}m` : '-') : `${Math.round(myCarry(c.id) * (LIE_FACTOR[G.lie] || 1))}m`;
   rail();
   let tot = 0; G.scores.forEach((s, i) => { if (s) tot += s - HOLES[i].par; });
   $('total').textContent = tot === 0 ? 'E' : (tot > 0 ? '+' + tot : tot);
@@ -567,7 +587,7 @@ function rail() {
   for (const b of el.children) {
     const c = clubById(b.dataset.id);
     b.className = (c.id === G.club ? 'sel ' : '') + (c.id === G.rec && G.mode === 'address' ? 'rec ' : '') + (allowed(c.id) ? '' : 'off');
-    b.querySelector('i').textContent = c.id === 'PT' ? '' : Math.round(c.carry * (LIE_FACTOR[G.lie] || 1));
+    b.querySelector('i').textContent = c.id === 'PT' ? '' : Math.round(myCarry(c.id) * (LIE_FACTOR[G.lie] || 1));
   }
 }
 setInterval(() => {

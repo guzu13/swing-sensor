@@ -13,10 +13,11 @@ export const CLUBS = [
 export const clubById = (id) => CLUBS.find((c) => c.id === id);
 
 // 남은 거리에 맞는 클럽 자동 선택 (스크린골프처럼)
-export function autoClub(remain, lie, isTee) {
+// carryOf: 채별 거리 (내가 실제로 친 거리를 넘기면 그걸로 고른다)
+export function autoClub(remain, lie, isTee, carryOf = (c) => c.carry) {
   if (lie === 'green') return 'PT';
   const list = CLUBS.filter((c) => c.id !== 'PT' && (isTee || c.id !== 'DR'));
-  for (let i = list.length - 1; i >= 0; i--) if (list[i].carry >= remain * 0.92) return list[i].id;
+  for (let i = list.length - 1; i >= 0; i--) if (carryOf(list[i]) >= remain * 0.92) return list[i].id;
   return list[0].id;
 }
 
