@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12132145';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12132145';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12132145';
-import { createView } from './scene.js?v=12132145';
-import { createSfx } from './sfx.js?v=12132145';
-import { createPose, fakeBody } from './pose.js?v=12132145';
-import { createCheck } from './check.js?v=12132145';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12142130';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12142130';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12142130';
+import { createView } from './scene.js?v=12142130';
+import { createSfx } from './sfx.js?v=12142130';
+import { createPose, fakeBody } from './pose.js?v=12142130';
+import { createCheck } from './check.js?v=12142130';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -222,10 +222,37 @@ if (TEST) { $('testBtn').classList.remove('hide'); $('tag').textContent = '시�
 
 // ── 홀 시작 ──
 let mapBase = null;
-function startHole(i) {
+// 홀 바닥은 일꾼이 미리 굽는다 (화면이 멈추지 않게, 다음 홀은 치는 동안 미리)
+const bakes = new Map();
+let baker = null, bakeId = 0;
+const bakeWait = {};
+if (!RECORD) {
+  try {
+    baker = new Worker(new URL('./bake-worker.js?v=12142130', import.meta.url), { type: 'module' });
+    baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
+    baker.onerror = () => { baker = null; };
+  } catch (_) { baker = null; }
+}
+function bakeFor(i) {
+  if (i < 0 || i >= HOLES.length) return Promise.resolve(null);
+  if (!bakes.has(i)) {
+    const o = view.bakeOpts;
+    const p = baker
+      ? new Promise((ok, no) => { const id = ++bakeId; bakeWait[id] = { ok, no }; baker.postMessage({ id, h: HOLES[i], ...o }); }).catch(() => null)
+      : Promise.resolve(null);
+    bakes.set(i, p);
+  }
+  for (const k of bakes.keys()) if (k < i - 1 || k > i + 1) bakes.delete(k);
+  return bakes.get(i);
+}
+async function startHole(i) {
   $('poseCard').classList.remove('show');
+  const t0 = performance.now();
+  const bk = await bakeFor(i);
   G.hi = i; G.h = HOLES[i]; G.gr = ground(G.h);
-  mapBase = view.buildHole(G.h);
+  mapBase = view.buildHole(G.h, bk);
+  wpush({ e: 'hole', no: G.h.no, bake: Math.round(performance.now() - t0), w: bk ? 1 : 0 });
+  setTimeout(() => bakeFor(i + 1), 3000);
   document.querySelector('#mapBox .lbl').textContent = G.h.osm ? '코스 · © OpenStreetMap' : '코스';
   G.ball = [G.h.tee[0], gy(G.h.tee[0], G.h.tee[1]), G.h.tee[1]];
   G.strokes = 0; G.lie = 'tee'; G.shots = []; G.snap = null;
@@ -850,6 +877,7 @@ function step(dt) {
 
 await view.ready;
 const firstHole = Math.max(0, Math.min(HOLES.length - 1, (+params.get('hole') || 1) - 1));   // ?hole=4 로 바로 그 홀부터
+bakeFor(firstHole);   // 점검 화면 동안 첫 홀을 미리 굽기
 if (params.has('posetest')) pose.setFake(fakeBody(params.get('posetest') === 'bad' ? { rise: 0.04, push: 0.05, bendUp: -12 } : {}));        // 카메라 없이 자세 카드 시험
 if (!DEMO && !TEST && !params.has('nocheck')) {
   const demo = params.has('checkdemo') ? { camOn: () => pose.setFake(fakeBody()) } : null;

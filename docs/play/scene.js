@@ -1,27 +1,14 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd, waterLevel } from './course.js?v=12132145';
+import { surfAt, bounds, lineInfo, rng, heightAt, waterLevel } from './course.js?v=12142130';
+import { valueNoise, gridAt, bakeHole, SURFS } from './bake.js?v=12142130';
 
-const COL = {
-  tee: [104, 160, 70], fairway: [98, 158, 60], fairway2: [86, 144, 52], rough: [66, 112, 40], rough2: [60, 104, 36],
-  green: [110, 172, 72], green2: [102, 164, 66], fringe: [90, 150, 58], bunker: [222, 204, 158], water: [40, 86, 120], ob: [56, 96, 36],
-};
 const PX = 0.3;   // 바닥 그림 1px = 0.3m
 if (new URLSearchParams(location.search).has('high')) localStorage.removeItem('golfQuality');   // ?high 로 고화질 되돌리기
 const LOW = new URLSearchParams(location.search).has('low') || localStorage.getItem('golfQuality') === 'low';
 
 // ── 작은 도구 ──
-function valueNoise(seed) {
-  const r = rng(seed), N = 256, t = new Float32Array(N * N);
-  for (let i = 0; i < t.length; i++) t[i] = r();
-  const at = (x, y) => t[((y & 255) << 8) | (x & 255)];
-  return (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    return (at(xi, yi) * (1 - u) + at(xi + 1, yi) * u) * (1 - v) + (at(xi, yi + 1) * (1 - u) + at(xi + 1, yi + 1) * u) * v;
-  };
-}
 // 잔디 결 (반복되는 작은 그림): r = 잎 결, g = 큰 얼룩
 function detailTexture() {
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
@@ -152,13 +139,13 @@ export function createView(canvas, record) {
   const hole = new THREE.Group(); scene.add(hole);
 
   // 높낮이 있는 땅 격자 (uv 는 코스 그림 범위 기준)
-  function terrainGeo(h, x0, x1, z0, z1, step, ub, drop = 0) {
-    const nx = Math.ceil((x1 - x0) / step), nz = Math.ceil((z1 - z0) / step);
+  function terrainGeo(gr, ub) {
+    const { x0, x1, z0, z1, nx, nz, hts } = gr;
     const pos = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2);
-    let k = 0, q = 0;
+    let k = 0, q = 0, t = 0;
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz;
-      pos[k++] = x; pos[k++] = heightAt(h, x, z) - drop; pos[k++] = z;
+      pos[k++] = x; pos[k++] = hts[t++]; pos[k++] = z;
       uv[q++] = ub ? (x - ub.x0) / (ub.x1 - ub.x0) : 0; uv[q++] = ub ? (z - ub.z0) / (ub.z1 - ub.z0) : 0;
     }
     const idx = [];
@@ -172,7 +159,12 @@ export function createView(canvas, record) {
     g.setIndex(idx); g.computeVertexNormals();
     return g;
   }
-  const hy = (x, z) => (H ? heightAt(H, x, z) : 0);
+  // 화면용 높이: 구운 격자에서 (바닥 그물과 같은 높이)
+  const hy = (x, z) => (BK && BK.no === H.no ? (x >= BK.grid.x0 && x <= BK.grid.x1 && z >= BK.grid.z0 && z <= BK.grid.z1 ? gridAt(BK.grid, x, z) : gridAt(BK.outer, x, z) + 0.25) : H ? heightAt(H, x, z) : 0);
+  const surfQ = (x, z) => {   // 표면: 구운 칸에서
+    const b = BK.b, i = Math.floor((x - b.x0) / BK.PX), j = Math.floor((b.z1 - z) / BK.PX);
+    return i >= 0 && j >= 0 && i < BK.W && j < BK.Hh ? SURFS[BK.surf[j * BK.W + i]] : surfAt(H, x, z);
+  };
 
   // ── Blender 나무 불러오기 ──
   const treeParts = {};   // 이름 → [{geometry, material}]
@@ -242,45 +234,18 @@ export function createView(canvas, record) {
 
   let flag = null, mapCanvas = null, H = null;
 
-  function buildHole(h) {
+  let BK = null;     // 구운 홀 (높이 격자·표면 칸)
+  function buildHole(h, bk) {
     H = h;
+    if (!bk || bk.no !== h.no || bk.name !== h.name) bk = bakeHole(h, PX, LOW ? 2.5 : 1.25, LOW);
+    BK = bk;
     for (const o of [...hole.children]) { o.traverse((x) => { if (x.geometry && !x.userData.shared) x.geometry.dispose(); }); }
     hole.clear(); oldTrails.clear();
-    const b = bounds(h);
-    const W = Math.ceil((b.x1 - b.x0) / PX), Hh = Math.ceil((b.z1 - b.z0) / PX);
+    const b = bk.b, W = bk.W, Hh = bk.Hh;
 
-    // 바닥 그림: 판정 함수로 칠하므로 보이는 것과 판정이 같다
+    // 바닥 그림: 판정 함수로 칠하므로 보이는 것과 판정이 같다 (계산은 bake.js)
     const c0 = document.createElement('canvas'); c0.width = W; c0.height = Hh;
-    const g0 = c0.getContext('2d'), img = g0.createImageData(W, Hh), d = img.data;
-    const nr = rng(h.no * 99), blot = valueNoise(h.no * 7);
-    let shadeK = 1;
-    for (let j = 0; j < Hh; j++) {
-      const z = b.z1 - (j + 0.5) * PX;
-      for (let i = 0; i < W; i++) {
-        const x = b.x0 + (i + 0.5) * PX;
-        const s = surfAt(h, x, z);
-        let col;
-        if (s === 'fairway') col = Math.floor(lineInfo(h, x, z).s / 12) % 2 ? COL.fairway : COL.fairway2;
-        else if (s === 'green') col = Math.floor((x - h.green[0] + (z - h.green[1]) * 0.5) / 3.2) % 2 ? COL.green : COL.green2;
-        else if (s === 'rough') col = COL.rough;
-        else col = COL[s];
-        let k = 1 + (blot(x / 9, z / 9) - 0.5) * (s === 'rough' || s === 'ob' ? 0.42 : 0.12) + (s === 'rough' || s === 'ob' ? (blot(x / 2.2 + 30, z / 2.2) - 0.5) * 0.25 : 0) + (nr() - 0.5) * 0.05;
-        // 경사 음영 (높이 차가 눈에 보이게)
-        if (i % 2 === 0 && j % 2 === 0) { const [ggx, ggz] = gradAt(h, x, z); shadeK = 1 + (ggx * -0.45 + ggz * -0.6) * 0.9; }
-        k *= shadeK;
-        if (s === 'bunker') {   // 벙커 가장자리 그늘
-          const m = -bunkerSd(h, x, z);
-          k *= (0.80 + 0.2 * Math.min(1, m / 1.4)) * (0.96 + 0.05 * Math.sin((x * 0.6 + z * 0.8) * 5.5 + blot(x / 3, z / 3) * 3));
-        }
-        if (s === 'water') {
-          const m = -waterSd(h, x, z);
-          k *= 0.75 + 0.25 * Math.min(1, m / 3);
-        }
-        const p = (j * W + i) * 4;
-        d[p] = col[0] * k; d[p + 1] = col[1] * k; d[p + 2] = col[2] * k; d[p + 3] = 255;
-      }
-    }
-    g0.putImageData(img, 0, 0);
+    c0.getContext('2d').putImageData(new ImageData(bk.rgba, W, Hh), 0, 0);
     // 경계를 살짝 부드럽게
     const c = document.createElement('canvas'); c.width = W; c.height = Hh;
     const g = c.getContext('2d'); g.filter = 'blur(1.2px)'; g.drawImage(c0, 0, 0); g.filter = 'none';
@@ -288,11 +253,11 @@ export function createView(canvas, record) {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const gMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
     addDetail(gMat, 1);
-    const ground = new THREE.Mesh(terrainGeo(h, b.x0, b.x1, b.z0, b.z1, LOW ? 2.5 : 1.25, b), gMat);
+    const ground = new THREE.Mesh(terrainGeo(bk.grid, b), gMat);
     ground.receiveShadow = true;
     hole.add(ground);
     // 코스 바깥 땅 (거칠게, 살짝 아래로 → 코스 바닥과 겹쳐도 안 보임)
-    const outer = new THREE.Mesh(terrainGeo(h, b.x0 - 700, b.x1 + 700, b.z0 - 600, b.z1 + 700, 14, null, 0.25), farMat);
+    const outer = new THREE.Mesh(terrainGeo(bk.outer, null), farMat);
     outer.receiveShadow = true; hole.add(outer);
 
     // 물: 하늘을 비추는 수면
@@ -309,29 +274,8 @@ export function createView(canvas, record) {
       w.rotation.x = -Math.PI / 2; hole.add(w);
     }
 
-    // 나무: OB 선 바깥 숲 띠 + 먼 숲
-    const tr = rng(h.no * 31 + 5);
-    const kinds = ['pine_a', 'pine_b', 'oak_a', 'oak_b'];
-    const place = { pine_a: [], pine_b: [], oak_a: [], oak_b: [], bush_a: [] };
-    const want = LOW ? 260 : 620;
-    let n = 0;
-    for (let i = 0; i < 9000 && n < want; i++) {
-      const x = b.x0 - 90 + tr() * (b.x1 - b.x0 + 180), z = b.z0 - 30 + tr() * (b.z1 - b.z0 + 120);
-      const li = lineInfo(h, x, z);
-      const near = li.d - h.ob;
-      if (near < 2 || z < -12) continue;
-      if (near > 40 && tr() > 0.35) continue;          // 먼 곳은 듬성듬성
-      if (Math.hypot(x - h.pin[0], z - h.pin[1]) < h.green[2] + 18) continue;
-      if (h.water.length && waterSd(h, x, z) < 4) continue;        // 물 위엔 나무 없음
-      const k = kinds[Math.floor(tr() * (near < 20 ? 4 : 2.6))];
-      place[k].push([x, z, 0.75 + tr() * 0.6, tr() * Math.PI * 2]); n++;
-    }
-    // 러프 가장자리 덤불
-    for (let i = 0; i < 4000 && place.bush_a.length < 120; i++) {
-      const x = b.x0 + tr() * (b.x1 - b.x0), z = b.z0 + tr() * (b.z1 - b.z0);
-      const li = lineInfo(h, x, z);
-      if (li.d > h.ob - 8 && li.d < h.ob + 2 && z > 10 && !(h.water.length && waterSd(h, x, z) < 3)) place.bush_a.push([x, z, 0.7 + tr() * 0.8, tr() * 6.3]);
-    }
+    // 나무: 자리는 bake.js 에서 계산
+    const place = bk.place;
     const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     for (const [name, list] of Object.entries(place)) {
       const parts = treeParts[name];
@@ -339,9 +283,9 @@ export function createView(canvas, record) {
       for (const pt of parts) {
         const im = new THREE.InstancedMesh(pt.geo, pt.mat, list.length);
         im.userData.shared = true;
-        list.forEach(([x, z, s, a], i) => {
+        list.forEach(([x, z, s, a, y], i) => {
           q.setFromAxisAngle(up, a);
-          mtx.compose(new THREE.Vector3(x, heightAt(h, x, z) - 0.1, z), q, new THREE.Vector3(s, s * (0.9 + (a % 1) * 0.25), s));
+          mtx.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * (0.9 + (a % 1) * 0.25), s));
           im.setMatrixAt(i, mtx);
           const v = 0.82 + ((x * 7.13 + z * 3.7) % 1 + 1) % 1 * 0.3;
           im.setColorAt(i, col.setRGB(v, v * (0.97 + (a % 0.1)), v * 0.92));
@@ -410,7 +354,7 @@ export function createView(canvas, record) {
     cup.rotation.x = -Math.PI / 2; cup.position.y = 0.012; cup.renderOrder = 2; flag.add(cup);
     flag.position.set(h.pin[0], heightAt(h, h.pin[0], h.pin[1]), h.pin[1]);
     hole.add(flag);
-    buildSlope(h);
+    buildSlope(h, bk.slope);
     return mapCanvas;
   }
 
@@ -423,7 +367,7 @@ export function createView(canvas, record) {
     for (let i = 0; i < BLADES * 3 && n < BLADES; i++) {
       const a = r() * Math.PI * 2, d = Math.pow(r(), 0.75) * 26;
       const x = center[0] + Math.cos(a) * d, z = center[2] + Math.sin(a) * d;
-      const s = surfAt(H, x, z);
+      const s = surfQ(x, z);
       let hgt;
       if (s === 'rough' || s === 'ob') hgt = 0.09 + r() * 0.12;
       else if (s === 'fairway' || s === 'tee') { if (r() > 0.55) continue; hgt = 0.025 + r() * 0.02; }
@@ -432,7 +376,7 @@ export function createView(canvas, record) {
       if (Math.hypot(x - center[0], z - center[2]) < 0.25) continue;
       e.set((r() - 0.5) * 0.5, r() * Math.PI, (r() - 0.5) * 0.5);
       q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, heightAt(H, x, z) - 0.01, z), q, new THREE.Vector3(1 + r() * 0.6, hgt, 1));
+      m.compose(new THREE.Vector3(x, hy(x, z) - 0.01, z), q, new THREE.Vector3(1 + r() * 0.6, hgt, 1));
       grass.setMatrixAt(n, m);
       const v = s === 'rough' || s === 'ob' ? 0.55 + r() * 0.2 : 0.7 + r() * 0.15;
       grass.setColorAt(n, col.setRGB(v * 0.62, v * 0.95, v * 0.42));
@@ -621,14 +565,8 @@ export function createView(canvas, record) {
 
   // ── 그린 경사: 내리막 쪽으로 흐르는 점 (퍼팅 때만) ──
   let slopeDots = null, slopeData = null;
-  function buildSlope(h) {
+  function buildSlope(h, pts) {
     if (slopeDots) { scene.remove(slopeDots); slopeDots.geometry.dispose(); }
-    const pts = [], [gx, gz, gr] = h.green;
-    for (let x = gx - gr; x <= gx + gr; x += 1.2) for (let z = gz - gr; z <= gz + gr; z += 1.2) {
-      if (Math.hypot(x - gx, z - gz) > gr - 0.6) continue;
-      const [a, b] = gradAt(h, x, z), m = Math.hypot(a, b);
-      pts.push([x, z, -a / (m || 1), -b / (m || 1), m]);
-    }
     const g = new THREE.CircleGeometry(0.075, 8); g.rotateX(-Math.PI / 2);
     slopeDots = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }), pts.length);
     slopeDots.frustumCulled = false; slopeDots.visible = false;
@@ -697,5 +635,5 @@ export function createView(canvas, record) {
       renderer.setViewport(0, 0, renderer.domElement.clientWidth, H);
     }
   }
-  return { scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, setScale, get scale() { return scale; }, get mapCanvas() { return mapCanvas; } };
+  return { bakeOpts: { PX, step: LOW ? 2.5 : 1.25, LOW }, scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, setScale, get scale() { return scale; }, get mapCanvas() { return mapCanvas; } };
 }

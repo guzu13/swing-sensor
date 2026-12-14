@@ -1,5 +1,5 @@
 // 라운드 시작 전 장비 점검: ① 센서 연결 ② 채 방향 ③ 시험 스윙 ④ 카메라(선택) ⑤ 설정·코스
-import { SwingDetector } from './swing.js?v=12132145';
+import { SwingDetector } from './swing.js?v=12142130';
 
 const D2R = Math.PI / 180;
 export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null }) {

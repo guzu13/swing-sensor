@@ -1,5 +1,5 @@
 // 코스 자료와 바닥 판정. 좌표: z 앞, 단위 m (화면에서 +x 는 왼쪽).
-import { OSM_HOLES } from './osm-holes.js?v=12132145';
+import { OSM_HOLES } from './osm-holes.js?v=12142130';
 const SOL = [
   {
     no: 1, par: 4, name: '솔바람 1번',
@@ -35,16 +35,17 @@ export const HOLES = COURSES[COURSE_ID].holes;
 
 // 중심선까지 거리(d), 중심선을 따라 간 거리(s), 오른쪽 + / 왼쪽 - (side)
 export function lineInfo(h, x, z) {
-  let best = { d: 1e9, s: 0, side: 0 }, acc = 0;
-  for (let i = 0; i < h.line.length - 1; i++) {
-    const [ax, az] = h.line[i], [bx, bz] = h.line[i + 1];
-    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
-    let u = ((x - ax) * dx + (z - az) * dz) / (L * L); u = Math.max(0, Math.min(1, u));
-    const px = ax + dx * u, pz = az + dz * u, d = Math.hypot(x - px, z - pz);
-    if (d < best.d) best = { d, s: acc + u * L, side: Math.sign(dx * (z - az) - dz * (x - ax)) * -1 };
+  let bd2 = 1e18, bs = 0, bside = 0, acc = 0;
+  const Ln = h.line;
+  for (let i = 0; i < Ln.length - 1; i++) {
+    const ax = Ln[i][0], az = Ln[i][1], bx = Ln[i + 1][0], bz = Ln[i + 1][1];
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+    let u = ((x - ax) * dx + (z - az) * dz) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+    const ex = x - ax - dx * u, ez = z - az - dz * u, d2 = ex * ex + ez * ez;
+    if (d2 < bd2) { bd2 = d2; bs = acc + u * L; bside = -Math.sign(dx * (z - az) - dz * (x - ax)); }
     acc += L;
   }
-  return best;
+  return { d: Math.sqrt(bd2), s: bs, side: bside };
 }
 export function lineLength(h) {
   let L = 0; for (let i = 0; i < h.line.length - 1; i++) L += Math.hypot(h.line[i + 1][0] - h.line[i][0], h.line[i + 1][1] - h.line[i][1]); return L;
@@ -65,14 +66,16 @@ export function sd(shape, x, z) {
   if (Array.isArray(shape)) return Math.hypot(x - shape[0], z - shape[1]) - shape[2];
   const P = shape.pts;
   if (shape.bb && (x < shape.bb[0] - 40 || x > shape.bb[2] + 40 || z < shape.bb[1] - 40 || z > shape.bb[3] + 40)) return 40;
-  let d = 1e9, inside = false;
+  let d2 = 1e18, inside = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const [ax, az] = P[j], [bx, bz] = P[i];
+    const a = P[j], b = P[i], ax = a[0], az = a[1], bx = b[0], bz = b[1];
     if ((bz > z) !== (az > z) && x < (ax - bx) * (z - bz) / (az - bz) + bx) inside = !inside;
     const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-    d = Math.min(d, Math.hypot(x - ax - dx * u, z - az - dz * u));
+    let u = ((x - ax) * dx + (z - az) * dz) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+    const ex = x - ax - dx * u, ez = z - az - dz * u, e2 = ex * ex + ez * ez;
+    if (e2 < d2) d2 = e2;
   }
+  const d = Math.sqrt(d2);
   return inside ? -d : d;
 }
 const minSd = (list, x, z) => { let m = 1e9; for (const s of list) m = Math.min(m, sd(s, x, z)); return m; };
