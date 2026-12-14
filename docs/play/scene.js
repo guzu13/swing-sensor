@@ -1,8 +1,8 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng, heightAt, waterLevel } from './course.js?v=12142130';
-import { valueNoise, gridAt, bakeHole, SURFS } from './bake.js?v=12142130';
+import { surfAt, bounds, lineInfo, rng, heightAt, waterLevel } from './course.js?v=12142200';
+import { valueNoise, gridAt, bakeHole, SURFS } from './bake.js?v=12142200';
 
 const PX = 0.3;   // 바닥 그림 1px = 0.3m
 if (new URLSearchParams(location.search).has('high')) localStorage.removeItem('golfQuality');   // ?high 로 고화질 되돌리기

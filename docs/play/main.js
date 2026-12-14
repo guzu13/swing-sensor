@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12142130';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12142130';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12142130';
-import { createView } from './scene.js?v=12142130';
-import { createSfx } from './sfx.js?v=12142130';
-import { createPose, fakeBody } from './pose.js?v=12142130';
-import { createCheck } from './check.js?v=12142130';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12142200';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12142200';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12142200';
+import { createView } from './scene.js?v=12142200';
+import { createSfx } from './sfx.js?v=12142200';
+import { createPose, fakeBody } from './pose.js?v=12142200';
+import { createCheck } from './check.js?v=12142200';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -228,7 +228,7 @@ let baker = null, bakeId = 0;
 const bakeWait = {};
 if (!RECORD) {
   try {
-    baker = new Worker(new URL('./bake-worker.js?v=12142130', import.meta.url), { type: 'module' });
+    baker = new Worker(new URL('./bake-worker.js?v=12142200', import.meta.url), { type: 'module' });
     baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
     baker.onerror = () => { baker = null; };
   } catch (_) { baker = null; }
