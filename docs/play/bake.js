@@ -1,6 +1,6 @@
 // 홀 바닥 미리 굽기: 바닥 그림·표면 칸·높이 격자·나무 자리·그린 경사를 한 번에 계산
 // 무거운 계산이라 일꾼(bake-worker.js)에서 돌리고, 결과만 화면 쪽으로 넘긴다.
-import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd } from './course.js?v=12151200';
+import { surfAt, bounds, lineInfo, rng, heightAt, gradAt, bunkerSd, waterSd } from './course.js?v=12152200';
 
 export const COL = {
   tee: [104, 160, 70], fairway: [98, 158, 60], fairway2: [86, 144, 52], rough: [66, 112, 40], rough2: [60, 104, 36],

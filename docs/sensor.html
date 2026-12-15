@@ -13,6 +13,10 @@
   #state { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
   #nums { font: 600 17px/1.5 var(--f-num); opacity: .8; white-space: pre; }
   #pair { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #camBox { position: relative; width: 160px; height: 120px; border-radius: 12px; overflow: hidden; background: #000; }
+  #camBox video { width: 100%; height: 100%; object-fit: cover; }
+  #camBox i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border: 2px solid #fff; border-radius: 50%; }
+  #camSt { font: 700 14px var(--f-body); }
   #code { width: 220px; padding: 14px; font: 800 44px var(--f-num); text-align: center; letter-spacing: 12px; border-radius: 16px; border: 2px solid var(--green); background: rgba(0,0,0,.35); color: var(--gold); outline: none; }
 </style>
 </head>
@@ -28,11 +32,17 @@
     <button id="btn">센서 시작</button>
     <button id="test" class="small hide">시험 신호</button>
     <div id="nums"></div>
+    <button id="cam" class="small">카메라 조준 켜기</button>
+    <div id="camWrap" class="hide" style="display:flex;flex-direction:column;align-items:center;gap:6px">
+      <div id="camBox"><video id="cv" playsinline muted autoplay></video><i></i></div>
+      <div id="camSt">화면 표시 0/4</div>
+    </div>
     <div style="opacity:.5;font-size:13px">맥세이프 고리나 끈으로 채에 단단히 · <span id="ver"></span></div>
     <button id="change" class="small">코드 바꾸기</button>
   </div>
 <script src="lib/peerjs.min.js"></script>
-<script src="link.js?v=12151200"></script>
+<script src="link.js?v=12152200"></script>
+<script src="camaim.js?v=12152200"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -105,6 +115,32 @@ $('btn').onclick = async () => {
   }
   window.addEventListener('devicemotion', onMotion);
   running = true; $('btn').textContent = '센서 멈춤'; $('btn').className = 'on';
+  keepAwake();
+};
+
+// 카메라 조준: 조준할 때 노트북 화면 귀퉁이에 뜨는 표시를 찾아 가리키는 곳을 보낸다
+let cam = null;
+$('cam').onclick = async () => {
+  if (cam) { clearInterval(cam.timer); cam.stream.getTracks().forEach((t) => t.stop()); cam = null; $('camWrap').classList.add('hide'); $('cam').textContent = '카메라 조준 켜기'; return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+  catch (_) { alert('카메라 허용이 필요합니다'); return; }
+  const v = $('cv'); v.srcObject = stream; await v.play().catch(() => {});
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  cam = { stream, timer: 0, n: 0 };
+  $('camWrap').classList.remove('hide'); $('cam').textContent = '카메라 조준 끄기';
+  cam.timer = setInterval(() => {
+    if (!v.videoWidth) return;
+    const w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+    if (cv.width !== w) { cv.width = w; cv.height = h; }
+    cx.drawImage(v, 0, 0, w, h);
+    const r = CamAim.detect(cx.getImageData(0, 0, w, h).data, w, h);
+    $('camSt').textContent = r.n === 4 ? '화면 보는 중' : `화면 표시 ${r.n}/4`;
+    $('camSt').style.color = r.n === 4 ? 'var(--green)' : '';
+    if (!link) return;
+    if (r.n === 4) link.send({ type: 'cam', u: +r.u.toFixed(4), v: +r.v.toFixed(4) });
+    else if (++cam.n % 10 === 0) link.send({ type: 'cam' });             // 카메라 켜짐 알림 → 노트북이 표시를 띄움
+  }, 90);
   keepAwake();
 };
 

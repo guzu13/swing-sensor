@@ -95,6 +95,10 @@
   /* ── 포인터 (핸드폰을 마우스처럼) ── */
   #ptrLayer { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
   #ptrLayer.hide { display: none; }
+  /* 카메라 조준 표시: 네 중심이 직사각형이 되게 (왼쪽 위만 크게) */
+  .cmk { position: absolute; width: 15vh; height: 15vh; background: #f0f; display: none; }
+  #ptrLayer.cam .cmk { display: block; }
+  #cmk0 { left: 0; top: 0; width: 22vh; height: 22vh; } #cmk1 { right: 3.5vh; top: 3.5vh; } #cmk2 { right: 3.5vh; bottom: 3.5vh; } #cmk3 { left: 3.5vh; bottom: 3.5vh; }
   .ptgt { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 50%; background: rgba(6, 20, 14, .72); border: 3px solid rgba(79, 216, 255, .55); color: #fff; font: 800 22px var(--f-body); box-shadow: 0 8px 30px rgba(0,0,0,.4); transition: transform .12s, border-color .12s, background .12s; }
   .ptgt b { font-size: 90px; line-height: 1; color: var(--cyan); }
   .ptgt.on { transform: scale(1.08); border-color: #fff; background: rgba(79, 216, 255, .28); }
@@ -263,6 +267,7 @@
 </div>
 
 <div id="ptrLayer" class="hide">
+  <div class="cmk" id="cmk0"></div><div class="cmk" id="cmk1"></div><div class="cmk" id="cmk2"></div><div class="cmk" id="cmk3"></div>
   <div class="ptgt" id="bigL"><b>◀</b>왼쪽</div>
   <div class="ptgt" id="bigR"><b>▶</b>오른쪽</div>
   <div class="ptgt hide" id="bigMull"><b>↶ 멀리건</b>1초 가리키기</div>
@@ -292,8 +297,8 @@
 <div id="check"></div>
 
 <script src="lib/peerjs.min.js"></script>
-<script src="link.js?v=12151200"></script>
+<script src="link.js?v=12152200"></script>
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script>
-<script type="module" src="play/main.js?v=12151200"></script>
+<script type="module" src="play/main.js?v=12152200"></script>
 </body>
 </html>

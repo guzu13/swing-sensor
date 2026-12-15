@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12151200';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12151200';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12151200';
-import { createView } from './scene.js?v=12151200';
-import { createSfx } from './sfx.js?v=12151200';
-import { createPose, fakeBody } from './pose.js?v=12151200';
-import { createCheck } from './check.js?v=12151200';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12152200';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12152200';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12152200';
+import { createView } from './scene.js?v=12152200';
+import { createSfx } from './sfx.js?v=12152200';
+import { createPose, fakeBody } from './pose.js?v=12152200';
+import { createCheck } from './check.js?v=12152200';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -72,6 +72,7 @@ function guessMount(s) {
   }
 }
 if (DEMO || TEST) window.__feed = (raw) => onSample(raw);   // 시험용
+if (DEMO || TEST) window.__cam = (m) => camMsg(m);
 // ── 원격 살펴보기: 1초마다 받는 속도·끊김·화면 속도를 중계로 알림 ──
 const W = { n: 0, gap: 0, last: 0, pgap: 0, plast: 0, fr: 0, ev: [], fgap: 0, step: 0, gpu: '', gapAvg: 150 };
 try { const gl = document.createElement('canvas').getContext('webgl'), x = gl.getExtension('WEBGL_debug_renderer_info'); W.gpu = gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); } catch (_) {}
@@ -120,14 +121,27 @@ function onSample(raw) {
 }
 // ── 포인터: 핸드폰(채)을 마우스처럼. 좌우로 돌리면 좌우, 위아래로 들면 위아래. 1초 가만히 = 누름 ──
 const ptrFlip = () => (localStorage.getItem('golfPtrFlip') === '1' ? -1 : 1);
-const P = { x: 0.5, y: 0.5, e0: 0, tgt: null, dwell: 0, fired: false, lastAim: 0 };
+const P = { x: 0.5, y: 0.5, e0: 0, tgt: null, dwell: 0, fired: false, lastAim: 0, camN: 0 };
+// 카메라 조준: 핸드폰 카메라가 화면 귀퉁이 표시를 보고 가리키는 곳(u,v)을 보내 준다
+const CAM = { seen: 0, t: 0, u: 0, v: 0 };
+function camMsg(m) {
+  CAM.seen = Date.now();
+  $('ptrLayer').classList.add('cam');
+  if (m.u == null) return;
+  const a = $('cmk0').getBoundingClientRect(), b = $('cmk2').getBoundingClientRect();
+  const x0 = (a.left + a.right) / 2, y0 = (a.top + a.bottom) / 2, x1 = (b.left + b.right) / 2, y1 = (b.top + b.bottom) / 2;
+  if (!(x1 > x0)) return;                                   // 조준 화면이 안 떠 있을 때
+  Object.assign(CAM, { t: Date.now(), u: (x0 + m.u * (x1 - x0)) / innerWidth, v: (y0 + m.v * (y1 - y0)) / innerHeight });
+}
+setInterval(() => { if (Date.now() - CAM.seen > 4000) $('ptrLayer').classList.remove('cam'); }, 1000);
 function ptrStart(elev) {
-  Object.assign(P, { x: 0.5, y: 0.5, e0: elev || 0, tgt: null, dwell: 0, fired: false });
+  Object.assign(P, { x: 0.5, y: 0.5, e0: elev || 0, tgt: null, dwell: 0, fired: false, camN: 0 });
   $('bigMull').classList.toggle('hide', !G.snap);
   $('ptrLayer').classList.remove('hide');
   ptrDraw();
 }
 function ptrEnd() {
+  if (P.camN) wpush({ e: 'cam', n: P.camN });
   $('ptrLayer').classList.add('hide');
   for (const id of ['bigL', 'bigR', 'bigMull']) $(id).classList.remove('on');
   refreshAim(); hud();
@@ -138,8 +152,14 @@ function ptrDraw() {
   el.style.setProperty('--p', P.tgt ? Math.min(1, P.dwell / (P.tgt === 'bigMull' ? 1 : 0.4)) : 0);
 }
 function ptrMove(ev) {
-  P.x = Math.max(0.02, Math.min(0.98, P.x + ev.yaw * ptrFlip() / 40));          // 20° 돌리면 화면 끝
-  P.y = Math.max(0.03, Math.min(0.97, 0.5 - (ev.elev - P.e0) / 40));          // 20° 들면 화면 위 끝
+  if (Date.now() - CAM.t < 300) {                                             // 카메라가 화면을 보고 있으면 그 자리로
+    P.x = Math.max(0.02, Math.min(0.98, P.x + (CAM.u - P.x) * 0.3));
+    P.y = Math.max(0.03, Math.min(0.97, P.y + (CAM.v - P.y) * 0.3));
+    P.e0 = ev.elev - (0.5 - P.y) * 40; P.camN++;                              // 카메라를 놓쳐도 그 자리에서 자이로로 이어서
+  } else {
+    P.x = Math.max(0.02, Math.min(0.98, P.x + ev.yaw * ptrFlip() / 40));          // 20° 돌리면 화면 끝
+    P.y = Math.max(0.03, Math.min(0.97, 0.5 - (ev.elev - P.e0) / 40));          // 20° 들면 화면 위 끝
+  }
   const px = P.x * innerWidth, py = P.y * innerHeight;
   let hit = null;
   for (const id of ['bigL', 'bigR', 'bigMull']) {
@@ -160,7 +180,7 @@ function ptrMove(ev) {
   ptrDraw();
 }
 if (!DEMO) {
-  window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) enqueue(s); }, (st) => {
+  window.__link = Link.host((m) => { if (m.type === 's') for (const s of m.d) enqueue(s); else if (m.type === 'cam') camMsg(m); }, (st) => {
     sensorOn = st.sensor > 0;
     $('dot').className = 'dot ' + (sensorOn ? 'ok' : st.online ? 'wait' : '');
     $('conn').innerHTML = sensorOn ? (st.via === 'relay' ? '센서 연결됨 (인터넷 경유)' : '센서 연결됨') : `센서 코드 <b id="code">${st.code || '----'}</b>`;
@@ -228,7 +248,7 @@ let baker = null, bakeId = 0;
 const bakeWait = {};
 if (!RECORD) {
   try {
-    baker = new Worker(new URL('./bake-worker.js?v=12151200', import.meta.url), { type: 'module' });
+    baker = new Worker(new URL('./bake-worker.js?v=12152200', import.meta.url), { type: 'module' });
     baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
     baker.onerror = () => { baker = null; };
   } catch (_) { baker = null; }
