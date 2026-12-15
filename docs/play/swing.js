@@ -151,16 +151,16 @@ export function fakePractice(t0, peakDeg, rand) {
   return fakeSwing(t0, peakDeg, 0, 0, rand, { still: 0 }).map((s, i) => s);
 }
 // 조준: 채를 수평으로 들고 오른쪽(rollDeg<0)·왼쪽을 ms 동안 가리킴
-export function fakeAim(t0, rollDeg, ms, rand) {
+export function fakeAim(t0, rollDeg, ms, rand, elevDeg = 0) {
   const out = []; let t = t0;
   const g = (e) => [0, -Math.sin(e * Math.PI / 180) * 9.8, Math.cos(e * Math.PI / 180) * 9.8];
   for (let k = 0; k < 400; k += 10, t += 10) { const a = (1 - k / 400) * -90; out.push(sample(t, [20, 0, 0], g(a), rand)); }
   for (let k = 0; k < 400; k += 10, t += 10) out.push(sample(t, [0, 0, 0], g(0), rand));
-  // 좌우로 18° 돌려 가리킨 채 ms 동안 머물고 다시 가운데로 (수평일 때 세로축 = 화면 z 축, +가 오른쪽이라고 가정)
-  const r = -Math.sign(rollDeg) * 18 / 0.3;
-  for (let k = 0; k < 300; k += 10, t += 10) out.push(sample(t, [0, 0, r], g(0), rand));
-  for (let k = 0; k < ms; k += 10, t += 10) out.push(sample(t, [0, 0, 0], g(0), rand));
-  for (let k = 0; k < 300; k += 10, t += 10) out.push(sample(t, [0, 0, -r], g(0), rand));
+  // 포인터: 좌우로 돌리고(세로축 회전) 위아래로 들어 가리킨 채 ms 동안 머물고 다시 가운데로
+  const r = -Math.sign(rollDeg) * Math.min(18, Math.abs(rollDeg) || 18) / 0.3 * (rollDeg ? 1 : 0);
+  for (let k = 0; k < 300; k += 10, t += 10) out.push(sample(t, [0, 0, r], g(elevDeg * k / 300), rand));
+  for (let k = 0; k < ms; k += 10, t += 10) out.push(sample(t, [0, 0, 0], g(elevDeg), rand));
+  for (let k = 0; k < 300; k += 10, t += 10) out.push(sample(t, [0, 0, -r], g(elevDeg * (1 - k / 300)), rand));
   for (let k = 0; k < 400; k += 10, t += 10) { const a = (k / 400) * -90; out.push(sample(t, [-20, 0, 0], g(a), rand)); }
   return out;
 }

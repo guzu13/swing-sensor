@@ -64,11 +64,12 @@ async function go(url) {
   const HF = frame;
 
   // 2) 실제 플레이 (게임 시간을 1/30초씩 넘김)
-  await go(`http://localhost:8080/play.html?record&hole=${HOLE}&holes=${HOLES}${ARG.pose ? '&posetest' : ''}`);
+  await go(`http://localhost:8080/play.html?record&hole=${HOLE}&holes=${HOLES}${ARG.pose ? '&posetest' : ''}${ARG.course ? '&course=' + ARG.course : ''}`);
   for (let i = 0; i < 900; i++) { if (await evalJs('!!window.__ready')) break; await sleep(200); }
   await sleep(500);
   let done = 0, n = 0;
-  while (n < FPS * 160) {
+  const MAXS = +(ARG.max || 160);
+  while (n < FPS * MAXS) {
     await evalJs(`__advance(${1 / FPS}, 4)`);
     await shot(1); n++;
     if (!done && await evalJs('!!window.__demoDone')) done = n;
@@ -78,7 +79,7 @@ async function go(url) {
   console.log('총', frame, '장');
   // 효과음: 게임 시간 g 의 장면은 (H-1)/30 + g 초에 나온다
   const log = await evalJs('window.__sfx.log');
-  if (!ARG.out) fs.writeFileSync(path.join(__dirname, 'sfx-log.json'), JSON.stringify({ H: HF, log }));
+  fs.writeFileSync(path.join(__dirname, ARG.out ? 'sfx-log-' + path.parse(ARG.out).name + '.json' : 'sfx-log.json'), JSON.stringify({ H: HF, log }));
   edge.kill();
   const wav = path.join(__dirname, 'demo-sfx.wav');
   await mixSfx(log.map((e) => ({ ...e, t: e.t + (HF - 1) / FPS })), frame / FPS + 0.5, wav);

@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12142200';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12142200';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12142200';
-import { createView } from './scene.js?v=12142200';
-import { createSfx } from './sfx.js?v=12142200';
-import { createPose, fakeBody } from './pose.js?v=12142200';
-import { createCheck } from './check.js?v=12142200';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12151200';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12151200';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12151200';
+import { createView } from './scene.js?v=12151200';
+import { createSfx } from './sfx.js?v=12151200';
+import { createPose, fakeBody } from './pose.js?v=12151200';
+import { createCheck } from './check.js?v=12151200';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -149,7 +149,7 @@ function ptrMove(ev) {
   }
   if (hit !== P.tgt) { if (P.tgt) $(P.tgt).classList.remove('on'); if (hit) $(hit).classList.add('on'); P.tgt = hit; P.dwell = 0; P.fired = false; }
   else if (hit) P.dwell += ev.dt;
-  if (hit === 'bigMull' && P.dwell >= 1 && !P.fired) { P.fired = true; wpush({ e: 'ptr', t: 'mull' }); ptrEnd(); G.aiming = false; $('aimMeter').classList.add('hide'); det.reset(); mulligan(); }
+  if (hit === 'bigMull' && P.dwell >= 1 && !P.fired) { P.fired = true; wpush({ e: 'ptr', t: 'mull' }); if (DEMO) fakeQ.length = 0; ptrEnd(); G.aiming = false; $('aimMeter').classList.add('hide'); det.reset(); mulligan(); }
   if ((hit === 'bigL' || hit === 'bigR') && P.dwell >= 0.4) {
     // 가리키는 동안 계속 돈다 (처음 1초는 천천히)
     const sp = (isPutt() ? 1 : 4) * (P.dwell > 1.4 ? 2 : 1);
@@ -228,7 +228,7 @@ let baker = null, bakeId = 0;
 const bakeWait = {};
 if (!RECORD) {
   try {
-    baker = new Worker(new URL('./bake-worker.js?v=12142200', import.meta.url), { type: 'module' });
+    baker = new Worker(new URL('./bake-worker.js?v=12151200', import.meta.url), { type: 'module' });
     baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
     baker.onerror = () => { baker = null; };
   } catch (_) { baker = null; }
@@ -837,7 +837,7 @@ function demoTurn() {
   if (o.aimDeg) {
     G.demoAim = G.aim + o.aimDeg * D2R;
     const ms = Math.round((500 + Math.abs(o.aimDeg) / 6 * 1000) / 10) * 10;
-    const s = fakeAim(t0, Math.sign(o.aimDeg) * 26 * aimFlip(), ms, rand);
+    const s = fakeAim(t0, Math.sign(o.aimDeg) * 18 * aimFlip(), 450 + Math.abs(o.aimDeg) * 250, rand);
     fakeQ.push(...s); t0 = s[s.length - 1][0] + 10;
   }
   after(Math.max(0.9, (t0 / 1000) - now), () => {
@@ -848,13 +848,8 @@ function demoTurn() {
 }
 // 멀리건 동작 (데모): 결과를 본 뒤 채를 들어 두 번 흔들기
 function demoMullGesture() {
-  const out = []; let t = now * 1000 + 100;
-  for (let k = 0; k < 1400; k += 10, t += 10) {
-    const sh = (k > 200 && k < 400) || (k > 700 && k < 900) ? 320 * Math.sin((k % 500) / 200 * Math.PI) : 0;
-    out.push([t, 0, 0, 0, sh, 0, 0, 0, -9.8, 0]);
-  }
-  for (let k = 0; k < 300; k += 10, t += 10) out.push([t, 0, 0, 0, 0, 0, 0, 0, 9.8, 0]);
-  fakeQ.push(...out);
+  // 결과를 본 뒤 채를 앞으로 들어 멀리건 버튼(위)을 가리키고 1초 넘게 멈춤
+  fakeQ.push(...fakeAim(now * 1000 + 400, 0, 1500, rand, 15));
 }
 
 // ── 반복 ──

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>홍보 영상 2</title>
+<link rel="stylesheet" href="/docs/ui.css">
+<style>
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: #000; margin: 0; }
+  #bg { position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover; transform-origin: 50% 50%; }
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  #shade { background: #000; opacity: 0; }
+  #flash { background: #fff; opacity: 0; }
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .kick { font: 800 22px var(--f-num); letter-spacing: 12px; color: var(--gold); }
+  .big { font: 400 92px/1.08 var(--f-title); letter-spacing: 1px; text-shadow: 0 6px 30px rgba(0,0,0,.55); }
+  .big i, .st i { font-style: normal; color: var(--green); }
+  .sub { font-size: 26px; font-weight: 700; color: rgba(255,255,255,.85); margin-top: 14px; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  /* 아래 자막 */
+  #lower { position: absolute; left: 214px; bottom: 96px; padding: 18px 26px 20px; border-radius: 18px; background: linear-gradient(90deg, rgba(4,12,9,.8), rgba(4,12,9,.4) 80%, transparent); }
+  #lower .tag { display: inline-block; font: 800 16px var(--f-num); letter-spacing: 5px; color: #06100b; background: var(--gold); padding: 4px 12px; border-radius: 6px; }
+  #lower .t { font: 400 56px/1.1 var(--f-title); margin-top: 10px; text-shadow: 0 4px 24px rgba(0,0,0,.7); }
+  #lower .d { font-size: 24px; font-weight: 700; margin-top: 6px; color: rgba(255,255,255,.92); text-shadow: 0 2px 12px rgba(0,0,0,.8); }
+  /* 준비물 */
+  #items { gap: 26px; flex-direction: row; }
+  .it { width: 300px; padding: 30px 24px; text-align: center; }
+  .it .ic { font-size: 70px; line-height: 1; }
+  .it b { display: block; font: 400 40px var(--f-title); margin-top: 16px; }
+  .it small { display: block; font-size: 19px; color: var(--ink2); margin-top: 6px; font-weight: 700; }
+  #plus { font: 400 54px var(--f-title); color: var(--gold); margin-top: 34px; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+  /* 핸드폰 센서 만들기 */
+  #setup .head { position: absolute; left: 0; right: 0; top: 46px; text-align: center; }
+  #setup .head .kick { letter-spacing: 8px; }
+  #setup .head .ttl { font: 400 46px var(--f-title); margin-top: 6px; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+  #stage { position: absolute; left: 150px; top: 150px; width: 380px; height: 520px; }
+  .phone { position: absolute; left: 70px; top: 0; width: 250px; height: 510px; border-radius: 38px; background: #0d1116; border: 6px solid #3a434c; box-shadow: 0 30px 70px rgba(0,0,0,.6); overflow: hidden; }
+  .phone .scr { position: absolute; inset: 10px; border-radius: 28px; overflow: hidden; background: radial-gradient(ellipse at 50% 0%, rgba(47,210,122,.25), transparent 60%), #06100b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+  .phone .notch { position: absolute; left: 50%; top: 14px; width: 74px; height: 18px; margin-left: -37px; border-radius: 10px; background: #000; z-index: 2; }
+  .pbtn { width: 190px; padding: 14px 10px; border-radius: 14px; font: 400 20px var(--f-title); color: #fff; background: linear-gradient(180deg, #35d985, #13914c); box-shadow: 0 8px 20px rgba(19,145,76,.4); }
+  .pbtn.gray { background: rgba(255,255,255,.1); box-shadow: none; border: 1px solid rgba(255,255,255,.2); font: 800 15px var(--f-body); padding: 12px 10px; }
+  .pbtn.red { background: linear-gradient(180deg, #ff7b7f, #b3262b); box-shadow: 0 8px 20px rgba(179,38,43,.4); }
+  .pcode { width: 170px; padding: 8px; font: 800 38px var(--f-num); letter-spacing: 10px; border-radius: 14px; border: 2px solid var(--green); background: rgba(0,0,0,.35); color: var(--gold); min-height: 46px; }
+  .ptap { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 4px solid rgba(255,255,255,.9); background: rgba(255,255,255,.25); }
+  #sTxt { position: absolute; left: 600px; top: 210px; width: 600px; }
+  #sTxt .n { font: 800 20px var(--f-num); letter-spacing: 4px; color: #06100b; background: var(--gold); display: inline-block; padding: 4px 14px; border-radius: 8px; }
+  #sTxt .st { font: 400 56px/1.12 var(--f-title); margin-top: 16px; text-shadow: 0 4px 24px rgba(0,0,0,.7); }
+  #sTxt .sd { font-size: 25px; font-weight: 700; line-height: 1.5; margin-top: 14px; color: rgba(255,255,255,.9); }
+  #sTxt .sd b { color: var(--cyan); }
+  #dots { position: absolute; left: 600px; top: 160px; display: flex; gap: 10px; }
+  #dots span { width: 46px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.22); }
+  #dots span.on { background: var(--gold); }
+  .chip { display: inline-flex; align-items: center; gap: 10px; margin-top: 20px; padding: 10px 18px; border-radius: 14px; background: rgba(8,22,16,.85); border: 1px solid rgba(255,255,255,.2); font-size: 22px; font-weight: 800; }
+  .chip i { width: 14px; height: 14px; border-radius: 50%; background: var(--gold); display: inline-block; }
+  .chip b { font: 800 26px var(--f-num); letter-spacing: 4px; color: var(--gold); }
+  .chk { display: flex; gap: 16px; position: absolute; left: 0; top: 70px; }
+  .ck { width: 118px; height: 230px; border-radius: 20px; background: rgba(8,22,16,.82); border: 2px solid rgba(255,255,255,.18); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 14px; box-sizing: border-box; font-size: 16px; font-weight: 800; position: relative; }
+  .ck.ok { border-color: var(--green); }
+  .ck svg { position: absolute; top: 18px; left: 9px; }
+  .ck .m { position: absolute; right: -10px; top: -10px; width: 36px; height: 36px; border-radius: 50%; background: var(--green); color: #06100b; font: 900 22px/36px var(--f-body); text-align: center; }
+  /* 내 거리 */
+  #my { position: absolute; right: 70px; top: 120px; width: 330px; padding: 18px 20px; }
+  #my .h { font: 800 15px var(--f-num); letter-spacing: 4px; color: var(--gold); }
+  #my .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 22px; font-weight: 800; padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  #my .row s { opacity: .45; font: 700 18px var(--f-num); margin-right: 10px; }
+  #my .row b { font: 800 28px var(--f-num); color: var(--cyan); }
+  #my .row.rec { background: rgba(47,210,122,.18); border-radius: 10px; }
+  /* 엔딩 */
+  #end .logo { font: 400 120px/1 var(--f-title); }
+  #end .logo i { font-style: normal; color: var(--green); }
+  #end .chips { display: flex; gap: 14px; margin-top: 30px; }
+  #end .chips span { font-size: 22px; font-weight: 800; padding: 10px 22px; border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); }
+  #end .url { margin-top: 34px; font: 700 30px var(--f-num); letter-spacing: 2px; color: var(--cyan); }
+  #end .eq { margin-top: 18px; font-size: 28px; font-weight: 800; }
+  #end .eq b { color: var(--gold); }
+</style>
+</head>
+<body>
+<img id="bg">
+<div class="layer" id="shade"></div>
+
+<div class="layer center" id="title">
+  <div class="kick" id="tK">HOME SCREEN GOLF</div>
+  <div class="big" id="tB">우리 집이<br><i>스크린골프장</i></div>
+  <div class="sub" id="tS">연습채 하나, 핸드폰 하나로 시작하는 진짜 라운드</div>
+</div>
+
+<div class="layer center" id="itemsL">
+  <div class="center" id="items" style="display:flex">
+    <div class="it panel" id="i1"><div class="ic">🏌️</div><b>연습채</b><small>짧은 연습채면 충분</small></div>
+    <div class="it panel" id="i2"><div class="ic">📱</div><b>핸드폰</b><small>채에 달면 스윙 센서</small></div>
+    <div class="it panel" id="i3"><div class="ic">💻</div><b>노트북</b><small>패드·TV 화면도 OK</small></div>
+  </div>
+  <div id="plus">이거면 끝!</div>
+</div>
+
+<div class="layer" id="setup">
+  <div class="head"><div class="kick">PHONE SENSOR</div><div class="ttl">핸드폰을 스윙 센서로</div></div>
+  <div id="dots"><span></span><span></span><span></span><span></span></div>
+  <div id="stage">
+    <!-- 1. 사이트 열기 -->
+    <div class="phone" id="ph1"><div class="notch"></div><div class="scr">
+      <div class="kick" style="font-size:12px;letter-spacing:5px">HOME SCREEN GOLF</div>
+      <div style="font:400 34px var(--f-title)">스윙 센서</div>
+      <div class="pbtn">플레이</div>
+      <div class="pbtn" id="ph1b" style="font-size:17px">채에 달 핸드폰에서 열기</div>
+      <div class="pbtn gray">플레이 방법</div>
+    </div><div class="ptap" id="tap1"></div></div>
+    <!-- 2. 맥세이프 고리 -->
+    <svg id="ring" width="380" height="520" viewBox="0 0 380 520" style="position:absolute;left:0;top:0">
+      <g id="shaft"><rect x="176" y="-40" width="16" height="600" rx="8" fill="url(#sg)"/></g>
+      <defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stop-color="#8d969e"/><stop offset=".5" stop-color="#e9edf0"/><stop offset="1" stop-color="#7c858c"/></linearGradient></defs>
+      <g id="phBack">
+        <rect x="65" y="40" width="250" height="440" rx="38" fill="#1c232b" stroke="#4a545e" stroke-width="5"/>
+        <rect x="92" y="64" width="70" height="70" rx="20" fill="#11161b" stroke="#39424b" stroke-width="3"/>
+        <circle cx="114" cy="86" r="12" fill="#06090c" stroke="#55606a" stroke-width="3"/><circle cx="142" cy="112" r="12" fill="#06090c" stroke="#55606a" stroke-width="3"/>
+        <circle cx="190" cy="270" r="62" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6"/>
+      </g>
+      <g id="mag">
+        <circle cx="190" cy="270" r="50" fill="#c9a24a" stroke="#f0d27a" stroke-width="5"/>
+        <circle cx="190" cy="270" r="34" fill="#1c232b"/>
+        <rect x="150" y="300" width="80" height="22" rx="11" fill="#c9a24a" stroke="#f0d27a" stroke-width="4" id="loop"/>
+      </g>
+      <g id="shaftFront"><rect x="176" y="236" width="16" height="70" rx="6" fill="url(#sg)"/></g>
+    </svg>
+    <!-- 3. 코드 넣기 -->
+    <div class="phone" id="ph3"><div class="notch"></div><div class="scr">
+      <div id="p3a" style="display:flex;flex-direction:column;align-items:center;gap:14px">
+        <div style="font:800 13px var(--f-num);letter-spacing:6px;color:var(--gold)">SENSOR</div>
+        <div style="font-size:15px;font-weight:700">노트북 화면의 센서 코드</div>
+        <div class="pcode" id="pcode"></div>
+        <div class="pbtn">연결</div>
+      </div>
+      <div id="p3b" style="display:none;flex-direction:column;align-items:center;gap:16px">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px"><span style="width:12px;height:12px;border-radius:50%;background:var(--green);display:inline-block"></span>연결됨</div>
+        <div class="pbtn red" id="p3btn">센서 켜짐</div>
+        <div style="font:600 13px/1.5 var(--f-num);opacity:.75;white-space:pre">ax  0.12  gy  -3.4
+gz  1.8   hz 60</div>
+      </div>
+    </div><div class="ptap" id="tap3"></div></div>
+    <!-- 4. 장비 점검 -->
+    <div id="chk" class="chk">
+      <div class="ck" id="ck1"><svg width="100" height="150" viewBox="0 0 100 150"><circle cx="50" cy="22" r="13" fill="#e8edf1"/><path d="M50 36 L50 86 M50 50 L36 76 M50 50 L64 76 M50 86 L38 128 M50 86 L62 128" stroke="#e8edf1" stroke-width="7" stroke-linecap="round" fill="none"/><line x1="52" y1="76" x2="58" y2="142" stroke="#ffc83d" stroke-width="6" stroke-linecap="round"/></svg>채 내리기<div class="m">✓</div></div>
+      <div class="ck" id="ck2"><svg width="100" height="150" viewBox="0 0 100 150"><circle cx="40" cy="22" r="13" fill="#e8edf1"/><path d="M40 36 L40 86 M40 50 L60 62 M40 86 L30 128 M40 86 L52 128" stroke="#e8edf1" stroke-width="7" stroke-linecap="round" fill="none"/><line x1="60" y1="62" x2="98" y2="62" stroke="#ffc83d" stroke-width="6" stroke-linecap="round"/></svg>앞으로 수평<div class="m">✓</div></div>
+      <div class="ck" id="ck3"><svg width="100" height="150" viewBox="0 0 100 150"><circle cx="40" cy="22" r="13" fill="#e8edf1"/><path d="M40 36 L40 86 M40 50 L58 60 M40 86 L30 128 M40 86 L52 128" stroke="#e8edf1" stroke-width="7" stroke-linecap="round" fill="none"/><line x1="58" y1="60" x2="92" y2="44" stroke="#ffc83d" stroke-width="6" stroke-linecap="round"/><path d="M78 30 l16 12 l-18 8" stroke="#4fd8ff" stroke-width="4" fill="none"/></svg>오른쪽 가리키기<div class="m">✓</div></div>
+    </div>
+  </div>
+  <div id="sTxt"><span class="n" id="sN">STEP 1</span><div class="st" id="sT"></div><div class="sd" id="sD"></div><div id="sX"></div></div>
+</div>
+
+<div class="layer" id="myL"><div class="panel" id="my"><div class="h">MY DISTANCE</div><div id="myRows"></div></div></div>
+
+<div class="layer" id="lowerL"><div id="lower"><span class="tag" id="lTag"></span><div class="t" id="lT"></div><div class="d" id="lD"></div></div></div>
+
+<div class="layer center" id="end">
+  <div class="kick">HOME SCREEN GOLF</div>
+  <div class="logo">스윙 <i>센서</i></div>
+  <div class="eq">연습채 <b>+</b> 핸드폰 <b>+</b> 노트북 <b>=</b> 우리 집 스크린골프</div>
+  <div class="chips"><span>설치 없음</span><span>무료</span><span>웹에서 바로</span><span>실제 코스 18홀</span></div>
+  <div class="url">guzu13.github.io/swing-sensor</div>
+</div>
+
+<div class="layer" id="flash"></div>
+
+<script>
+const FPS = 30;
+const MAIN = '/record/frames-promo2-play', SC = '/record/frames-promo2-sc';
+const $ = (id) => document.getElementById(id);
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (x) => { x = cl(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const outB = (x) => { x = cl(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const fadeIO = (u, d, a = 0.35, b = 0.35) => cl(Math.min(u / a, (d - u) / b));
+const LOWER = (tag, t, d) => ({ tag, t, d });
+const two = (u, cut, A, B) => (u < cut ? { lower: A, lu: u, ld: cut } : { lower: B, lu: u - cut, ld: Infinity });
+
+const S = []; let at = 0;
+const scene = (dur, fn) => { S.push({ t0: at, dur, fn }); at += dur; };
+const SETUP_D = 3.8;
+const G_ = window.G_ = {   // 게임 시각 (녹화를 보고 맞춤)
+  intro: 0.25, ready: 8.9, shot: 10.4, data: 20.6, aim: 24.0, my: 28.0, putt: 39.8, putt2: 47.0, oops: 66.0, mull: 76.9, card: 54.6, sc: 0.3,
+};
+
+// 1. 타이틀
+scene(4.6, (u) => ({ g: G_.intro + u * 0.86, dim: 0.5, blur: 5, zoom: 1.08 - u * 0.012, title: u }));
+// 2. 준비물
+scene(4.4, (u) => ({ g: 4.4, dim: 0.62, blur: 10, zoom: 1.08, items: u }));
+// 3. 핸드폰 센서 만들기 (4단계)
+scene(SETUP_D * 4, (u, d) => ({ g: 4.4, dim: 0.8, blur: 16, zoom: 1.1, setup: u, outFade: 0 }));
+// 4. 준비: 내리고 5초
+scene(4.6, (u, d) => ({ g: G_.ready + u * 0.3, ...{ lower: LOWER('READY', '채를 내리고 5초', '“준비 완료”가 뜨면 스윙'), lu: u, ld: d } }));
+// 5. 샷 + 비행
+scene(7.4, (u, d) => ({ g: G_.shot + u * 1.32, ...two(u, 2.6, LOWER('SHOT', '그냥 휘두르면 샷!', '센서가 헤드 스피드·방향을 읽어요'), LOWER('FLIGHT', '궤적 · 바람 · 지형까지', '높낮이 있는 코스에서 굴러가요')), ld: u < 2.6 ? 2.6 : d - 2.6 }));
+// 6. 샷 데이터
+scene(3.6, (u, d) => ({ g: G_.data + u * 0.75, zoom: 1 + ease(u / d) * 0.22, ox: 0.86, oy: 0.86, lower: LOWER('DATA', '샷 데이터 그대로', '캐리 · 볼 스피드 · 발사각 · 스핀'), lu: u, ld: d }));
+// 7. 포인터 조준
+scene(5.0, (u, d) => ({ g: G_.aim + u * 0.62, lower: LOWER('AIM', '핸드폰이 마우스로', '채를 앞으로 들고 화살표를 가리키면 방향이 돌아가요'), lu: u, ld: d }));
+// 8. 내 거리
+scene(4.4, (u, d) => ({ g: G_.my + u * 0.3, my: u, lower: LOWER('MY CLUB', '내 거리로 채 추천', '친 거리가 쌓일수록 내게 맞게'), lu: u, ld: d }));
+// 9. 퍼팅
+scene(7.4, (u, d) => ({ g: u < 2.4 ? G_.putt + u * 1.2 : G_.putt2 + (u - 2.4) * 0.95, lower: LOWER('PUTT', '퍼팅 가이드', '거리 눈금 · 세기 막대 · 그린 경사'), lu: u, ld: d, flashAt: 2.4 }));
+// 10. 멀리건
+scene(6.2, (u, d) => ({ g: u < 2.6 ? G_.oops + u * 2.4 : G_.mull + (u - 2.6) * 0.9, ...two(u, 2.6, LOWER('OOPS', '앗, 슬라이스', ''), LOWER('MULLIGAN', '멀리건 버튼을 가리키고 1초', '방금 샷은 없던 일로')), ld: u < 2.6 ? 2.6 : d - 2.6, flashAt: 2.6 }));
+// 11. 실제 코스
+scene(4.2, (u, d) => ({ src: SC, g: G_.sc + u * 0.9, zoom: 1 + u * 0.015, lower: LOWER('REAL COURSE', '실제 골프장 18홀', '지도 자료로 만든 사우스케이프 코스'), lu: u, ld: d }));
+// 12. 스코어카드
+scene(3.0, (u, d) => ({ g: G_.card + u * 0.8, lower: LOWER('SCORE', '스코어카드까지', ''), lu: u, ld: d, zoom: 1 + u * 0.01 }));
+// 13. 엔딩
+scene(6.2, (u, d) => ({ g: 4.4, dim: 0.74, blur: 16, zoom: 1.12, end: u, outFade: d - u < 1.0 ? 1 - (d - u) : 0 }));
+window.TOTAL = at;
+window.gAt = (t) => { const i = Math.max(0, S.findIndex((s) => t >= s.t0 && t < s.t0 + s.dur)); const sc = S[i] || S[S.length - 1]; const o = sc.fn(t - sc.t0, sc.dur); return { g: o.src ? null : o.g, i }; };
+
+let lastSrc = '';
+async function setBg(src, g) {
+  const f = `${src}/${String(Math.max(0, Math.round(g * FPS) - 1)).padStart(5, '0')}.jpg`;
+  if (f === lastSrc) return;
+  lastSrc = f; const im = $('bg'); im.src = f;
+  try { await im.decode(); } catch (_) {}
+}
+const SETUP = [
+  { t: '사이트 열기', d: '핸드폰으로 <b>guzu13.github.io/swing-sensor</b><br>“채에 달 핸드폰에서 열기”' },
+  { t: '맥세이프 고리에<br><i>채를 끼우면 끝</i>', d: '핸드폰 뒤 맥세이프 고리에 채를 쏙<br>끈으로 묶지 않아도 돼요' },
+  { t: '코드 넣고 연결', d: '노트북 화면에 뜬 <b>4자리 코드</b>를 입력<br>선도 설치도 없이 바로 연결' },
+  { t: '세 동작 점검', d: '채 내리기 · 앞으로 수평 · 오른쪽 가리키기<br>따라 하면 준비 끝' },
+];
+const MY = [['드라이버', 185, 132, false], ['3번 우드', 168, 118, false], ['5번 아이언', 148, 104, true], ['7번 아이언', 132, 93, false], ['9번 아이언', 116, 82, false]];
+
+window.render = async (t) => {
+  const i = Math.max(0, S.findIndex((s) => t >= s.t0 && t < s.t0 + s.dur));
+  const sc = S[i] || S[S.length - 1], u = t - sc.t0, o = sc.fn(u, sc.dur);
+  await setBg(o.src || MAIN, o.g);
+  const z = o.zoom || 1;
+  $('bg').style.transformOrigin = `${(o.ox ?? 0.5) * 100}% ${(o.oy ?? 0.5) * 100}%`;
+  $('bg').style.transform = `scale(${z})`;
+  $('bg').style.filter = o.blur ? `blur(${o.blur}px)` : 'none';
+  const inFade = i === 0 ? cl(1 - u / 0.8) : cl(1 - u / 0.25);
+  $('shade').style.opacity = Math.max(o.dim || 0, inFade, o.outFade || 0);
+  const fl = o.flashAt != null && u >= o.flashAt ? cl(1 - (u - o.flashAt) / 0.3) * 0.8 : (i > 2 && i < S.length - 1 ? cl(1 - u / 0.2) * 0.6 : 0);
+  $('flash').style.opacity = fl;
+
+  const T = o.title;
+  $('title').style.display = T != null ? 'flex' : 'none';
+  if (T != null) {
+    const out = cl((T - 4.0) / 0.6);
+    $('tK').style.opacity = cl((T - 0.5) / 0.4) * (1 - out); $('tK').style.letterSpacing = 12 + (1 - ease((T - 0.5) / 1)) * 20 + 'px';
+    const b = outB((T - 0.9) / 0.7);
+    $('tB').style.opacity = cl((T - 0.9) / 0.3) * (1 - out); $('tB').style.transform = `scale(${0.7 + 0.3 * b})`;
+    $('tS').style.opacity = cl((T - 2.0) / 0.5) * (1 - out); $('tS').style.transform = `translateY(${(1 - ease((T - 2) / 0.6)) * 20}px)`;
+  }
+  const I = o.items;
+  $('itemsL').style.display = I != null ? 'flex' : 'none';
+  if (I != null) {
+    ['i1', 'i2', 'i3'].forEach((id, k) => {
+      const v = outB((I - 0.3 - k * 0.6) / 0.6);
+      $(id).style.opacity = cl((I - 0.3 - k * 0.6) / 0.25) * fadeIO(I, 4.4, 0.01, 0.4);
+      $(id).style.transform = `translateY(${(1 - v) * 80}px) scale(${0.9 + 0.1 * v})`;
+    });
+    $('plus').style.opacity = cl((I - 2.4) / 0.3) * fadeIO(I, 4.4, 0.01, 0.4);
+    $('plus').style.transform = `scale(${0.6 + 0.4 * outB((I - 2.4) / 0.5)})`;
+  }
+
+  // 핸드폰 센서 만들기
+  const U = o.setup;
+  $('setup').style.display = U != null ? 'block' : 'none';
+  if (U != null) {
+    const k = Math.min(3, Math.floor(U / SETUP_D)), v = U - k * SETUP_D;
+    const fin = fadeIO(v, SETUP_D, 0.3, 0.3), all = fadeIO(U, SETUP_D * 4, 0.3, 0.4);
+    $('setup').querySelector('.head').style.opacity = all;
+    [...$('dots').children].forEach((d, j) => d.className = j <= k ? 'on' : '');
+    $('dots').style.opacity = all;
+    $('sN').textContent = 'STEP ' + (k + 1);
+    $('sT').innerHTML = SETUP[k].t; $('sD').innerHTML = SETUP[k].d;
+    $('sTxt').style.opacity = fin; $('sTxt').style.transform = `translateX(${(1 - ease(v / 0.5)) * 40}px)`;
+    $('stage').style.opacity = fin;
+    const sh = (id, on) => ($(id).style.display = on ? '' : 'none');
+    sh('ph1', k === 0); sh('ring', k === 1); sh('ph3', k === 2); sh('chk', k === 3);
+    $('sX').innerHTML = k === 2 ? `<div class="chip"><i style="background:${v > 2.2 ? 'var(--green)' : 'var(--gold)'}"></i>노트북 화면 · ${v > 2.2 ? '센서 연결됨' : '센서 코드 <b>5558</b>'}</div>` : '';
+    if (k === 0) {
+      const p = $('ph1').getBoundingClientRect(), b = $('ph1b').getBoundingClientRect();
+      const tp = cl((v - 1.2) / 0.5);
+      $('tap1').style.left = (b.left + b.width / 2 - p.left) + 'px'; $('tap1').style.top = (b.top + b.height / 2 - p.top + (1 - ease(tp)) * 120) + 'px';
+      $('tap1').style.opacity = cl((v - 0.9) / 0.3) * (v > 2.3 ? cl(1 - (v - 2.3) / 0.4) : 1);
+      const press = v > 1.8 && v < 2.3;
+      $('tap1').style.transform = `scale(${press ? 0.8 : 1})`;
+      $('ph1b').style.filter = press ? 'brightness(1.4)' : 'none';
+      $('ph1').style.transform = `translateY(${(1 - outB(v / 0.6)) * 60}px)`;
+    }
+    if (k === 1) {
+      // 핸드폰(뒷면)이 내려와 고리가 채에 걸림
+      const a = ease((v - 0.3) / 1.2);
+      $('phBack').setAttribute('transform', `translate(0 ${(1 - a) * -260})`);
+      $('mag').setAttribute('transform', `translate(0 ${(1 - a) * -260})`);
+      $('shaftFront').style.opacity = a > 0.97 ? 1 : 0;
+      $('mag').style.opacity = 1;
+      const glow = v > 1.6 ? 0.5 + 0.5 * Math.sin((v - 1.6) * 6) : 0;
+      $('mag').style.filter = `drop-shadow(0 0 ${glow * 18}px rgba(255,210,100,.9))`;
+    }
+    if (k === 2) {
+      const typed = Math.max(0, Math.min(4, Math.floor((v - 0.4) / 0.3)));
+      $('pcode').textContent = '5558'.slice(0, typed);
+      const ok = v > 2.2;
+      $('p3a').style.display = ok ? 'none' : 'flex'; $('p3b').style.display = ok ? 'flex' : 'none';
+      const p = $('ph3').getBoundingClientRect(), b = $('pcode').getBoundingClientRect();
+      $('tap3').style.opacity = !ok && v > 0.3 ? 1 : 0;
+      $('tap3').style.left = (b.left + b.width / 2 - p.left) + 'px'; $('tap3').style.top = (b.top + b.height + 50 - p.top) + 'px';
+      $('tap3').style.transform = `scale(${(v * 3.3) % 1 < 0.4 ? 0.8 : 1})`;
+    }
+    if (k === 3) {
+      ['ck1', 'ck2', 'ck3'].forEach((id, j) => {
+        const s = cl((v - 0.2 - j * 0.7) / 0.35), ok = v > 0.75 + j * 0.7;
+        $(id).style.opacity = s; $(id).style.transform = `translateY(${(1 - outB(s)) * 40}px)`;
+        $(id).className = 'ck' + (ok ? ' ok' : ''); $(id).querySelector('.m').style.display = ok ? '' : 'none';
+      });
+    }
+  }
+
+  // 내 거리
+  const M = o.my;
+  $('myL').style.display = M != null ? 'block' : 'none';
+  if (M != null) {
+    const sw = ease((M - 1.0) / 1.2);
+    $('myRows').innerHTML = MY.map(([n, a, b, rec]) => `<div class="row${rec && sw > 0.9 ? ' rec' : ''}"><span>${n}</span><span>${sw > 0.05 ? `<s>${a}</s>` : ''}<b>${Math.round(a + (b - a) * sw)}m</b></span></div>`).join('');
+    $('my').style.opacity = fadeIO(M, 4.4, 0.4, 0.4); $('my').style.transform = `translateX(${(1 - ease(M / 0.5)) * 50}px)`;
+  }
+
+  const Lw = o.lower;
+  $('lowerL').style.display = Lw ? 'block' : 'none';
+  if (Lw) {
+    $('lTag').textContent = Lw.tag; $('lT').textContent = Lw.t; $('lD').textContent = Lw.d; $('lD').style.display = Lw.d ? '' : 'none';
+    const a = ease((o.lu - 0.15) / 0.45), out = cl((o.lu - (o.ld - 0.3)) / 0.3);
+    $('lower').style.opacity = cl((o.lu - 0.15) / 0.25) * (1 - out);
+    $('lower').style.transform = `translateX(${(1 - a) * -60}px)`;
+  }
+  const E = o.end;
+  $('end').style.display = E != null ? 'flex' : 'none';
+  if (E != null) [...$('end').children].forEach((c, k) => { const v = outB((E - 0.2 - k * 0.35) / 0.6); c.style.opacity = cl((E - 0.2 - k * 0.35) / 0.3); c.style.transform = `translateY(${(1 - v) * 30}px)`; });
+  return true;
+};
+document.fonts.ready.then(() => (window.__ready = true));
+</script>
+</body>
+</html>
