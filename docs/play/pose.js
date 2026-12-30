@@ -73,7 +73,12 @@ export function createPose() {
     if (running || status === 'loading') return;
     set('loading');
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, zoom: true }, audio: false });
+      // 배율 조절이 되는 카메라면 가장 넓게
+      const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+      if (cap.zoom && cap.zoom.min != null) await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }).catch(() => {});
+      const st = tr.getSettings ? tr.getSettings() : {};
+      api.camInfo = { w: st.width, h: st.height, zoom: cap.zoom ? st.zoom : null };
       video = document.createElement('video');
       video.playsInline = true; video.muted = true; video.srcObject = stream;
       await video.play();
@@ -147,7 +152,12 @@ export function createPose() {
     const seen = (i) => f.p[i].v >= 0.5 && f.p[i].x > 0.02 && f.p[i].x < 0.98 && f.p[i].y > 0.02 && f.p[i].y < 0.98;
     // 옆모습은 한쪽 관절이 가려지기 쉬워서 좌우 중 하나만 보이면 됨
     const out = !seen(NOSE) || !(seen(LS) || seen(RS)) || !(seen(LH) || seen(RH)) || !(seen(LA) || seen(RA));
-    if (out) return { ok: false, msg: '머리부터 발끝까지 보이게' };
+    if (out) {
+      const head = seen(NOSE), feet = seen(LA) || seen(RA);
+      if (head && !feet) return { ok: false, msg: f.p[NOSE].y > 0.25 ? '발이 안 보여요 · 화면을 앞으로 숙이기' : '발이 안 보여요 · 뒤로 두 걸음' };
+      if (!head && feet) return { ok: false, msg: '머리가 안 보여요 · 화면을 뒤로 젖히기' };
+      return { ok: false, msg: '머리부터 발끝까지 보이게 뒤로' };
+    }
     const h = Math.max(f.p[LA].y, f.p[RA].y) - f.p[NOSE].y;
     if (h < 0.45) return { ok: false, msg: '조금 더 가까이' };
     return { ok: true, msg: '좋아요' };
