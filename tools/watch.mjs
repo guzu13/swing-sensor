@@ -3,6 +3,8 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const len = (n) => { const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return o; };
 const str = (t) => { const b = enc.encode(t); return [b.length >> 8, b.length & 255, ...b]; };
 const pkt = (type, body) => new Uint8Array([type, ...len(body.length), ...body]);
+process.on('uncaughtException', (e) => console.log('오류 ' + (e && e.message)));      // 인터넷이 끊겨도 멈추지 않게
+process.on('unhandledRejection', (e) => console.log('오류 ' + (e && e.message)));
 const seen = new Set();
 for (const url of ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt']) watch(url);
 function watch(url) {

@@ -25,24 +25,32 @@ export class SwingDetector {
     const up = elev >= 40, flat = !up && elev > (this.aiming ? -22 : -12), down = !this.aiming && elev < -15;
     // 준비된 뒤 채가 움직이기 시작하면(테이크어웨이) 3초 동안은 스윙으로만 본다 (백스윙 꼭대기에서 채가 위를 봐도 준비 유지)
     if (this.ready && this.armed === null && mag > 40) this.armed = s[0];
-    const swinging = this.ready && this.armed !== null && s[0] - this.armed < 3000;
+    // 천천히 올리거나 꼭대기에서 쉬는 사람: 채가 위로 올라갔으면 6초까지
+    if (this.armed === null) this.lifted = false;
+    else if (up && s[0] - this.armed < 3000) this.lifted = true;
+    const swinging = this.ready && this.armed !== null && s[0] - this.armed < (this.lifted ? 6000 : 3000);
 
     // ── 스윙 중 ──
     if (this.sw) {
       const w = this.sw;
       this.angle += this.sign * s[4 + this.axis] * dt;
       const fwd = this.sign * s[4 + this.axis] > 0;          // 다운스윙 방향
-      if (mag > w.peak) w.peak = mag;
+      if (mag > w.peak) { w.peak = mag; w.pAxes = [s[4], s[5], s[6]]; }
       if (fwd && mag > w.fpeak) { w.fpeak = mag; w.axes = [s[4], s[5], s[6]]; }
       if (!w.down && fwd && !this.putt && mag > 380) { w.down = true; ev.push({ type: 'down', real: w.real }); }   // 다운스윙 시작 (바람 소리)
       if (!w.hit && w.fpeak > th.start && fwd && mag < w.fpeak * 0.85 && this.angle > -60) {
         w.hit = true;
         if (w.real) ev.push({ type: 'impact', peak: w.fpeak, axes: w.axes });
       }
+      // 놓침 방지: 신호가 빠지거나 손목이 돌아 각도·방향을 잘못 읽어도, 최고 속도를 찍고 절반으로 줄었으면 친 것으로 본다
+      if (!w.hit && w.real && !this.putt && (w.fpeak > 380 ? mag < w.fpeak * 0.5 : w.peak > 500 && mag < w.peak * 0.5)) {
+        w.hit = true;
+        ev.push(w.fpeak > 380 ? { type: 'impact', peak: w.fpeak, axes: w.axes } : { type: 'impact', peak: w.peak, axes: w.pAxes });
+      }
       if (mag < th.end) {
         if (!w.quiet) w.quiet = s[0];
         else if (s[0] - w.quiet > 300 && (w.hit || w.fpeak > th.start || s[0] - w.t0 > 2500)) {
-          ev.push(w.real ? { type: 'end' } : { type: 'practice', peak: w.peak });
+          ev.push(w.real ? { type: 'end', peak: w.peak } : { type: 'practice', peak: w.peak });
           this.sw = null; this.ready = false; this.stillSince = null;
         }
       } else w.quiet = 0;
