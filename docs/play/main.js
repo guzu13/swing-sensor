@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12152200';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12152200';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12152200';
-import { createView } from './scene.js?v=12152200';
-import { createSfx } from './sfx.js?v=12152200';
-import { createPose, fakeBody } from './pose.js?v=12152200';
-import { createCheck } from './check.js?v=12152200';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12301400';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12301400';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12301400';
+import { createView } from './scene.js?v=12301400';
+import { createSfx } from './sfx.js?v=12301400';
+import { createPose, fakeBody } from './pose.js?v=12301400';
+import { createCheck } from './check.js?v=12301400';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -248,7 +248,7 @@ let baker = null, bakeId = 0;
 const bakeWait = {};
 if (!RECORD) {
   try {
-    baker = new Worker(new URL('./bake-worker.js?v=12152200', import.meta.url), { type: 'module' });
+    baker = new Worker(new URL('./bake-worker.js?v=12301400', import.meta.url), { type: 'module' });
     baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
     baker.onerror = () => { baker = null; };
   } catch (_) { baker = null; }
@@ -458,6 +458,7 @@ function landed() {
     while (k > 0 && (r.path[k].p[1] > gy(r.path[k].p[0], r.path[k].p[2]) + 0.05 || surf(r.path[k].p[0], r.path[k].p[2]) === 'water')) k--;
     const q = r.path[k].p, ddx = G.prev[0] - q[0], ddz = G.prev[2] - q[2], L = Math.hypot(ddx, ddz) || 1;
     G.ball = [q[0] + ddx / L * 3, 0, q[2] + ddz / L * 3];
+    if (surf(G.ball[0], G.ball[2]) === 'water' && surf(q[0], q[2]) !== 'water') G.ball = [q[0], 0, q[2]];   // 아일랜드 그린: 마지막으로 닿은 마른 땅
     let tries = 0;
     while (surf(G.ball[0], G.ball[2]) === 'water' && tries++ < 40) { G.ball[0] += ddx / L; G.ball[2] += ddz / L; }
     G.ball[1] = gy(G.ball[0], G.ball[2]);

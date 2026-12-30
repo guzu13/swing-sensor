@@ -1,5 +1,6 @@
 // 코스 자료와 바닥 판정. 좌표: z 앞, 단위 m (화면에서 +x 는 왼쪽).
-import { OSM_HOLES } from './osm-holes.js?v=12152200';
+import { OSM_HOLES } from './osm-holes.js?v=12301400';
+import { NINE_HOLES } from './osm-nine.js?v=12301400';
 const SOL = [
   {
     no: 1, par: 4, name: '솔바람 1번',
@@ -27,7 +28,7 @@ const SOL = [
   },
 ];
 // 코스 고르기: ?course=sol|southcape, 없으면 지난번 고른 코스 (데모·녹화는 솔바람)
-export const COURSES = { southcape: { name: '사우스케이프 18홀', holes: OSM_HOLES }, sol: { name: '솔바람 3홀', holes: SOL } };
+export const COURSES = { southcape: { name: '사우스케이프 18홀', holes: OSM_HOLES }, nine: { name: '더나인 9홀', holes: NINE_HOLES }, sol: { name: '솔바람 3홀', holes: SOL } };
 const _q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 const _saved = typeof localStorage !== 'undefined' ? localStorage.getItem('golfCourse') : null;
 export const COURSE_ID = COURSES[_q.get('course')] ? _q.get('course') : (_q.has('demo') || _q.has('record')) ? 'sol' : COURSES[_saved] ? _saved : 'southcape';
@@ -78,10 +79,12 @@ export function sd(shape, x, z) {
   const d = Math.sqrt(d2);
   return inside ? -d : d;
 }
+// cut: 그린과 겹치는 물·벙커(아일랜드 그린 등) → 그린 둘레 cut m 안쪽은 도려낸다
+const hzSd = (h, s, x, z) => { const e = sd(s, x, z); return s.cut && e < 6 ? Math.max(e, (s.cut - greenSd(h, x, z)) * 2) : e; };
 const minSd = (list, x, z) => { let m = 1e9; for (const s of list) m = Math.min(m, sd(s, x, z)); return m; };
 export const greenSd = (h, x, z) => sd(h.greenPoly || h.green, x, z);
-export const bunkerSd = (h, x, z) => minSd(h.bunkers, x, z);
-export const waterSd = (h, x, z) => minSd(h.water, x, z);
+export const bunkerSd = (h, x, z) => { let m = 1e9; for (const s of h.bunkers) m = Math.min(m, hzSd(h, s, x, z)); return m; };
+export const waterSd = (h, x, z) => { let m = 1e9; for (const s of h.water) m = Math.min(m, hzSd(h, s, x, z)); return m; };
 
 export function surfAt(h, x, z) {
   if (Math.abs(x - h.tee[0]) < 4 && z > h.tee[1] - 5 && z < h.tee[1] + 5) return 'tee';
@@ -151,7 +154,7 @@ export function heightAt(h, x, z, noWater) {
   }
   // 벙커: 움푹 + 둘레 턱
   for (const b of h.bunkers) {
-    const e = sd(b, x, z);
+    const e = hzSd(h, b, x, z);
     if (e < 1.6) {
       if (!Array.isArray(b)) { if (e < 0) y -= 0.55 * Math.sqrt(1 - Math.pow(1 - Math.min(1, -e / 2.5), 2)) + 0.05; else y += 0.22 * Math.sin(Math.PI * e / 1.6); continue; }
       const r = b[2], d = e + r;
@@ -162,7 +165,7 @@ export function heightAt(h, x, z, noWater) {
   // 물: 둑을 따라 내려감
   if (noWater) return y;
   for (const w of h.water) {
-    const e = sd(w, x, z);
+    const e = hzSd(h, w, x, z);
     if (e < 6) y = y + (waterBed(h, w) - y) * (1 - smooth(-1.5, 6, e));
   }
   return y;
