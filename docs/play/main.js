@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12301600';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12301600';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12301600';
-import { createView } from './scene.js?v=12301600';
-import { createSfx } from './sfx.js?v=12301600';
-import { createPose, fakeBody } from './pose.js?v=12301600';
-import { createCheck } from './check.js?v=12301600';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12302300';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12302300';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12302300';
+import { createView } from './scene.js?v=12302300';
+import { createSfx } from './sfx.js?v=12302300';
+import { createPose, fakeBody } from './pose.js?v=12302300';
+import { createCheck } from './check.js?v=12302300';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -99,18 +99,21 @@ function onSample(raw) {
   const s = fixMount(raw);
   if (check && check.isOpen) return check.onSample(s, raw);
   const evs = det.push(s);
-  for (const ev of evs) { if (ev.type === 'end') poseEnd(); if (ev.type !== 'pointer') wpush({ e: ev.type, pk: ev.peak && Math.round(ev.peak), m: G.mode, ry: Math.round(s[8] * 10) / 10 }); }
+  for (const ev of evs) { if (ev.type === 'end') poseEnd(); if (ev.type !== 'pointer') wpush({ e: ev.type, pk: ev.peak && Math.round(ev.peak), m: G.mode, ry: Math.round(s[8] * 10) / 10, ...(ev.soft ? { soft: 1 } : {}) }); }
   G.rate = Math.hypot(s[4], s[5], s[6]);
   if (G.rate > 120) G.face = Math.max(-12, Math.min(12, (s[6] / (Math.abs(s[4]) || 1)) * 30));
+  if (menuOn) return menuSensor(evs);
   if (G.mode !== 'address') return;
   for (const ev of evs) {
+    if (ev.type === 'soft') poseMark('address');
     if (ev.type === 'ready') { setStatus('ok', isPutt() ? '준비 완료 · 퍼팅하세요' : '준비 완료 · 스윙!'); poseMark('address'); }
     if (ev.type === 'count') setStatus('wait', ev.n ? `준비 ${ev.n}` : (isPutt() ? '퍼터를 대고 5초 멈추세요' : '채를 내리고 5초 멈추세요'));
     if (ev.type === 'down') sfx.play('whoosh', { speed: 40 });
     if (ev.type === 'impact') { G.swingT = now; poseMark('impact'); shoot(unbias(swingToShot(ev))); }
     if (ev.type === 'practice') {
       const head = ev.peak * D2R * clubById(G.club).R;
-      toast(`연습 스윙 · 헤드 <b>${head.toFixed(1)}</b> m/s`);
+      if (isPutt()) { if (ev.peak > 60) toast('아직 준비 전이에요'); }          // 퍼터 자리 맞추기
+      else toast(`연습 스윙 · 헤드 <b>${head.toFixed(1)}</b> m/s`);
       addressStatus();
     }
     if (ev.type === 'aimStart') { G.aiming = true; $('aimMeter').classList.remove('hide'); setStatus('wait', '조준 중'); ptrStart(ev.elev); }
@@ -120,6 +123,7 @@ function onSample(raw) {
   }
 }
 // ── 포인터: 핸드폰(채)을 마우스처럼. 좌우로 돌리면 좌우, 위아래로 들면 위아래. 1초 가만히 = 누름 ──
+const PTGT = ['bigL', 'bigR', 'bigMull', 'bigMenu'], MBTN = ['mGo', 'mEnd', 'mNew', 'mHome'];
 const ptrFlip = () => (localStorage.getItem('golfPtrFlip') === '1' ? -1 : 1);
 const P = { x: 0.5, y: 0.5, e0: 0, tgt: null, dwell: 0, fired: false, lastAim: 0, camN: 0 };
 // 카메라 조준: 핸드폰 카메라가 화면 귀퉁이 표시를 보고 가리키는 곳(u,v)을 보내 준다
@@ -143,15 +147,16 @@ function ptrStart(elev) {
 function ptrEnd() {
   if (P.camN) wpush({ e: 'cam', n: P.camN });
   $('ptrLayer').classList.add('hide');
-  for (const id of ['bigL', 'bigR', 'bigMull']) $(id).classList.remove('on');
+  for (const id of PTGT) $(id).classList.remove('on');
   refreshAim(); hud();
 }
 function ptrDraw() {
   const el = $('ptr');
   el.style.transform = `translate(${P.x * innerWidth}px, ${P.y * innerHeight}px)`;
-  el.style.setProperty('--p', P.tgt ? Math.min(1, P.dwell / (P.tgt === 'bigMull' ? 1 : 0.4)) : 0);
+  el.style.setProperty('--p', P.tgt ? Math.min(1, P.dwell / (P.tgt === 'bigL' || P.tgt === 'bigR' ? 0.4 : P.tgt === 'bigMull' ? 1 : 1.5)) : 0);
 }
 function ptrMove(ev) {
+  P.elev = ev.elev;
   if (Date.now() - CAM.t < 300) {                                             // 카메라가 화면을 보고 있으면 그 자리로
     P.x = Math.max(0.02, Math.min(0.98, P.x + (CAM.u - P.x) * 0.3));
     P.y = Math.max(0.03, Math.min(0.97, P.y + (CAM.v - P.y) * 0.3));
@@ -162,13 +167,17 @@ function ptrMove(ev) {
   }
   const px = P.x * innerWidth, py = P.y * innerHeight;
   let hit = null;
-  for (const id of ['bigL', 'bigR', 'bigMull']) {
+  for (const id of menuOn ? MBTN : PTGT) {
     const el = $(id); if (el.classList.contains('hide')) continue;
-    const r = el.getBoundingClientRect(), m = 24;
+    const r = el.getBoundingClientRect(), m = menuOn ? 8 : 24; if (!r.width) continue;
     if (px > r.left - m && px < r.right + m && py > r.top - m && py < r.bottom + m) hit = id;
   }
   if (hit !== P.tgt) { if (P.tgt) $(P.tgt).classList.remove('on'); if (hit) $(hit).classList.add('on'); P.tgt = hit; P.dwell = 0; P.fired = false; }
   else if (hit) P.dwell += ev.dt;
+  if (hit && hit !== 'bigL' && hit !== 'bigR' && hit !== 'bigMull' && P.dwell >= 1.5 && !P.fired) {
+    P.fired = true; wpush({ e: 'ptr', t: hit });
+    if (hit === 'bigMenu') openMenu(); else $(hit).click();
+  }
   if (hit === 'bigMull' && P.dwell >= 1 && !P.fired) { P.fired = true; wpush({ e: 'ptr', t: 'mull' }); if (DEMO) fakeQ.length = 0; ptrEnd(); G.aiming = false; $('aimMeter').classList.add('hide'); det.reset(); mulligan(); }
   if ((hit === 'bigL' || hit === 'bigR') && P.dwell >= 0.4) {
     // 가리키는 동안 계속 돈다 (처음 1초는 천천히)
@@ -249,7 +258,7 @@ let baker = null, bakeId = 0;
 const bakeWait = {};
 if (!RECORD) {
   try {
-    baker = new Worker(new URL('./bake-worker.js?v=12301600', import.meta.url), { type: 'module' });
+    baker = new Worker(new URL('./bake-worker.js?v=12302300', import.meta.url), { type: 'module' });
     baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
     baker.onerror = () => { baker = null; };
   } catch (_) { baker = null; }
@@ -270,6 +279,7 @@ async function startHole(i) {
   $('poseCard').classList.remove('show');
   const t0 = performance.now();
   const bk = await bakeFor(i);
+  if (G.mode === 'over') return;                        // 굽는 사이에 게임 종료
   G.hi = i; G.h = HOLES[i]; G.gr = ground(G.h);
   mapBase = view.buildHole(G.h, bk);
   wpush({ e: 'hole', no: G.h.no, bake: Math.round(performance.now() - t0), w: bk ? 1 : 0 });
@@ -522,7 +532,8 @@ function holeOut(gimme) {
     showCard(false);
     const lastHole = DEMO ? Math.min(HOLES.length, +(params.get('holes') || 2)) - 1 : HOLES.length - 1;
     if (G.hi < lastHole) startHole(G.hi + 1);
-    else { showCard(true, true); window.__demoDone = true; }
+    else if (DEMO) { showCard(true, true); window.__demoDone = true; }
+    else endRound();
   });
 }
 
@@ -756,6 +767,44 @@ function drawMap() {
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.arc(bx, by, 5.5, 0, Math.PI * 2); g.fill(); g.stroke();
 }
 
+// ── 게임 메뉴 · 라운드 끝 ── (화면 버튼, Esc, 채로 가리키기)
+let menuOn = false;
+function menuMode(on) {
+  menuOn = on;
+  $('menu').classList.toggle('show', on); $('ptrLayer').classList.toggle('menu', on);
+  if (P.tgt) $(P.tgt).classList.remove('on');
+  Object.assign(P, { x: 0.5, y: on ? 0.3 : 0.5, tgt: null, dwell: 0, fired: false }); P.e0 = (P.elev || 0) - (0.5 - P.y) * 40;
+  $('aimMeter').classList.toggle('hide', on || !G.aiming || G.mode !== 'address');
+}
+function openMenu() { if (!menuOn && G.mode !== 'load') menuMode(true); }
+function closeMenu() {
+  if (!menuOn || G.mode === 'over') return;
+  menuMode(false);
+  if (G.aiming) { if (G.mode !== 'address') { G.aiming = false; ptrEnd(); } }
+  else { det.reset(); if (G.mode === 'address') addressStatus(); }
+}
+function menuSensor(evs) {                                // 메뉴가 떠 있는 동안 스윙은 무시, 포인터만
+  for (const ev of evs) {
+    if (!menuOn) return;
+    if (ev.type === 'pointer') { if (!G.aiming) { G.aiming = true; ptrStart(ev.elev); } ptrMove(ev); }
+    if (ev.type === 'aimEnd' && G.aiming) { G.aiming = false; ptrEnd(); if (G.mode === 'address') addressStatus(); }
+  }
+}
+function endRound() {
+  timers = []; G.mode = 'over';
+  hideBanner(); $('toast').classList.remove('show');
+  for (const id of ['aimL', 'aimR', 'mull', 'aimMeter', 'puttBar', 'status', 'menuBtn']) $(id).classList.add('hide');
+  $('poseCard').classList.remove('show'); $('shotBox').classList.add('off');
+  view.setAim(null, null, false); view.setPuttGuide(null, 0, 0, false);
+  showCard(true, true);
+  $('menu').classList.add('end'); menuMode(true);
+}
+$('menuBtn').onclick = () => openMenu();
+$('mGo').onclick = () => closeMenu();
+$('mEnd').onclick = () => endRound();
+$('mNew').onclick = () => location.reload();
+$('mHome').onclick = () => { location.href = './'; };
+
 // ── 조작 (패드 화면 · 키보드) ──
 function pickClub(id) {
   if (G.mode !== 'address' || !allowed(id)) return;
@@ -780,6 +829,8 @@ $('aimR').onclick = () => turnAim(-1);
 $('mull').onclick = () => mulligan();
 $('testBtn').onclick = () => { if (G.mode === 'address') testSwing({ dir: (rand() - 0.5) * 5, curve: (rand() - 0.5) * 6, err: (rand() - 0.5) * 16 }); };
 addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !(check && check.isOpen)) return menuOn ? closeMenu() : openMenu();
+  if (menuOn) return;
   if (e.key === 'ArrowLeft') turnAim(1); if (e.key === 'ArrowRight') turnAim(-1);
   if (e.key === 'ArrowUp') changeClub(-1); if (e.key === 'ArrowDown') changeClub(1);
   if (e.key === 'm' || e.key === 'M') mulligan();
@@ -904,6 +955,7 @@ if (!DEMO && !TEST && !params.has('nocheck')) {
 } else startHole(firstHole);
 window.__ready = true;
 window.__g = { G, det, view, cam };
+if (RECORD || DEMO) $('menuBtn').classList.add('hide');
 if (RECORD) {
   window.__advance = (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt / n); };
 } else {

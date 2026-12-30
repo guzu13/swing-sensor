@@ -1,5 +1,5 @@
 // 라운드 시작 전 장비 점검: ① 센서 연결 ② 채 방향 ③ 시험 스윙 ④ 카메라(선택) ⑤ 설정·코스
-import { SwingDetector } from './swing.js?v=12301600';
+import { SwingDetector } from './swing.js?v=12302300';
 
 const D2R = Math.PI / 180;
 export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null }) {
@@ -27,7 +27,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
           <label><input type="checkbox" id="ckLefty"> 왼손잡이</label>
           <label><input type="checkbox" id="ckSnd"> 소리</label></section>
       </div>
-      <div class="ckFt"><span id="ckMsg"></span><button class="btn" id="ckSkip">점검 건너뛰기</button><button class="btn go" id="ckGo">라운드 시작 ▶</button></div>
+      <div class="ckFt"><span id="ckMsg"></span><button class="btn ghost" id="ckHome">홈으로</button><button class="btn" id="ckSkip">점검 건너뛰기</button><button class="btn go" id="ckGo">라운드 시작 ▶</button></div>
     </div>`;
   const $ = (id) => document.getElementById(id);
   // 코스 고르기
@@ -50,6 +50,7 @@ export function createCheck({ sfx, pose, courses, courseId, onStart, demo = null
   $('ckCamOff').onclick = () => { localStorage.setItem('golfCam', '0'); S.cam = 'skip'; pose.stop(); };
   if (demo) S.cam = 'skip';
   if (S.cam === 'want') pose.start();
+  $('ckHome').onclick = () => { location.href = './'; };
   $('ckSkip').onclick = () => finish();
   $('ckGo').onclick = () => finish();
 

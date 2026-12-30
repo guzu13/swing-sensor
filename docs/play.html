@@ -86,6 +86,7 @@
   @keyframes sndp { 50% { box-shadow: 0 0 4px rgba(255,200,61,.2); } }
   #aimL, #aimR { bottom: 16px; font-size: 20px; padding: 9px 15px; border-radius: 999px; }
   #aimL { left: calc(50% - 265px); } #aimR { left: calc(50% + 212px); }
+  #menuBtn { right: calc(50% + 84px); top: 20px; padding: 8px 14px; font-size: 15px; border-radius: 999px; }
   #mull { left: 198px; bottom: 16px; padding: 9px 14px; font-size: 14px; }
 
   #aimMeter { left: 50%; bottom: 78px; transform: translateX(-50%); padding: 10px 18px; text-align: center; width: 300px; }
@@ -107,6 +108,22 @@
   #bigMull { left: 50%; top: 10%; width: 340px; height: 160px; margin-left: -170px; border-radius: 26px; border-color: rgba(255, 200, 61, .7); }
   #bigMull b { font-size: 40px; color: var(--gold); }
   #bigMull.hide { display: none; }
+  #bigMenu { left: 50%; top: 10%; width: 190px; height: 160px; margin-left: 200px; border-radius: 26px; border-color: rgba(255,255,255,.35); }
+  #bigMenu b { font-size: 40px; color: #fff; }
+  #ptrLayer.menu .ptgt { display: none; }
+
+  /* ── 게임 메뉴 · 라운드 끝 ── */
+  #menu { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: rgba(3, 10, 7, .72); }
+  #menu.show { display: flex; }
+  #menu h3 { margin: 0; font: 400 40px var(--f-title); letter-spacing: 1px; }
+  #menu .row { display: flex; gap: 22px; }
+  #menu .btn { min-width: 220px; padding: 34px 26px; font-size: 26px; border-radius: 22px; }
+  #menu .btn.on { border-color: #fff; background: rgba(79, 216, 255, .32); transform: scale(1.05); }
+  #menu small { color: var(--ink2); font-size: 15px; font-weight: 700; }
+  #menu.end #mHome { background: rgba(6, 20, 14, .85); }
+  #menu.end #mHome.on { background: rgba(30, 110, 135, .95); }
+  #menu.end { background: none; justify-content: flex-end; padding-bottom: 5vh; }
+  #menu.end h3, #menu.end small, #menu.end #mGo, #menu.end #mEnd, #menu:not(.end) #mNew { display: none; }
   #ptr { position: absolute; left: 0; top: 0; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; --p: 0;
     background: conic-gradient(#ffc83d calc(var(--p) * 360deg), rgba(255,255,255,.18) 0); box-shadow: 0 0 0 4px rgba(0,0,0,.4), 0 0 30px rgba(255,200,61,.6); }
   #ptr::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 9px rgba(79,216,255,.9); }
@@ -271,6 +288,7 @@
   <div class="ptgt" id="bigL"><b>◀</b>왼쪽</div>
   <div class="ptgt" id="bigR"><b>▶</b>오른쪽</div>
   <div class="ptgt hide" id="bigMull"><b>↶ 멀리건</b>1초 가리키기</div>
+  <div class="ptgt" id="bigMenu"><b>☰</b>메뉴</div>
   <div id="ptr"></div>
 </div>
 
@@ -285,6 +303,7 @@
 
 <button class="hud btn panel hide" id="aimL">⟲</button>
 <button class="hud btn panel hide" id="aimR">⟳</button>
+<button class="hud btn panel" id="menuBtn">☰</button>
 <button class="hud btn panel" id="snd"></button>
 <button class="hud btn panel hide" id="mull">↶ 멀리건</button>
 <div class="hud panel" id="status"><span class="dot" id="rdot"></span><span id="statusT">준비 중</span><button id="testBtn" class="btn hide">시험 스윙</button></div>
@@ -292,13 +311,18 @@
 <div id="banner"><div class="rib"><span class="pre" id="bPre"></span><div id="bT"></div><div id="bS"></div></div></div>
 <div class="hud panel" id="card"><h3>스코어카드</h3><table id="cardT"></table></div>
 <div class="hud" id="tag"></div>
+<div id="menu">
+  <h3>게임 메뉴</h3>
+  <div class="row"><button class="btn primary" id="mGo">계속하기</button><button class="btn" id="mEnd">게임 종료</button><button class="btn primary" id="mNew">새 게임</button><button class="btn" id="mHome">홈으로</button></div>
+  <small>홈으로 가면 이번 스코어는 남지 않아요</small>
+</div>
 <div class="hud panel hide" id="cam"><span class="lbl">CAMERA</span><canvas id="camC" width="240" height="180"></canvas></div>
 <div class="hud panel" id="poseCard"></div>
 <div id="check"></div>
 
 <script src="lib/peerjs.min.js"></script>
-<script src="link.js?v=12301600"></script>
+<script src="link.js?v=12302300"></script>
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script>
-<script type="module" src="play/main.js?v=12301600"></script>
+<script type="module" src="play/main.js?v=12302300"></script>
 </body>
 </html>

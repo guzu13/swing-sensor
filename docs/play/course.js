@@ -1,6 +1,6 @@
 // 코스 자료와 바닥 판정. 좌표: z 앞, 단위 m (화면에서 +x 는 왼쪽).
-import { OSM_HOLES } from './osm-holes.js?v=12301600';
-import { NINE_HOLES } from './osm-nine.js?v=12301600';
+import { OSM_HOLES } from './osm-holes.js?v=12302300';
+import { NINE_HOLES } from './osm-nine.js?v=12302300';
 const SOL = [
   {
     no: 1, par: 4, name: '솔바람 1번',
