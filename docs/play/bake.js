@@ -80,7 +80,9 @@ export function bakeHole(h, PX, step, LOW) {
       else if (s === 'green') col = Math.floor((x - h.green[0] + (z - h.green[1]) * 0.5) / 3.2) % 2 ? COL.green : COL.green2;
       else col = COL[s];
       const rough = s === 'rough' || s === 'ob';
-      let k = 1 + (blot(x / 9, z / 9) - 0.5) * (rough ? 0.42 : 0.12) + (rough ? (blot(x / 2.2 + 30, z / 2.2) - 0.5) * 0.25 : 0) + (nr() - 0.5) * 0.05;
+      let k = 1 + (blot(x / 9, z / 9) - 0.5) * (rough ? 0.2 : 0.1) + (rough ? (blot(x / 2.2 + 30, z / 2.2) - 0.5) * 0.16 + (blot(x / 0.8, z / 0.8 + 60) - 0.5) * 0.16 : 0) + (nr() - 0.5) * (rough ? 0.1 : 0.05);
+      let wet = 0;   // 물가: 젖은 흙 띠
+      if (h.water.length && s !== 'water' && s !== 'green' && s !== 'tee') { const e = waterSd(h, x, z); if (e < 1.6) wet = 1 - Math.max(0, e + (blot(x / 1.4, z / 1.4) - 0.5)) / 1.6; }
       k *= gridAt(shade, x, z);
       if (s === 'bunker') {   // 벙커 가장자리 그늘
         const m = -bunkerSd(h, x, z);
@@ -88,7 +90,10 @@ export function bakeHole(h, PX, step, LOW) {
       }
       if (s === 'water') { const m = -waterSd(h, x, z); k *= 0.75 + 0.25 * Math.min(1, m / 3); }
       const p = (j * W + i) * 4;
-      rgba[p] = col[0] * k; rgba[p + 1] = col[1] * k; rgba[p + 2] = col[2] * k; rgba[p + 3] = 255;
+      const dry = rough ? (blot(x / 31 + 80, z / 31) - 0.5) * 0.22 : 0;   // 러프는 군데군데 누렇게
+      let cr = col[0] * (1 + dry), cg = col[1], cb = col[2];
+      if (wet > 0) { const w = Math.min(1, wet) * 0.8; cr += (92 - cr) * w; cg += (84 - cg) * w; cb += (56 - cb) * w; }
+      rgba[p] = cr * k; rgba[p + 1] = cg * k; rgba[p + 2] = cb * k; rgba[p + 3] = 255;
     }
   }
 
@@ -112,6 +117,33 @@ export function bakeHole(h, PX, step, LOW) {
     const x = b.x0 + tr() * (b.x1 - b.x0), z = b.z0 + tr() * (b.z1 - b.z0);
     const li = lineInfo(h, x, z);
     if (li.d > h.ob - 8 && li.d < h.ob + 2 && z > 10 && !(h.water.length && waterSd(h, x, z) < 3)) place.bush_a.push([x, z, 0.7 + tr() * 0.8, tr() * 6.3, heightAt(h, x, z) - 0.1]);
+  }
+
+  if (LOW) shadeTrees();   // 그림자를 안 그리는 모드: 나무 그늘을 바닥 그림에
+  function shadeTrees() {
+    const S = new Float32Array(W * Hh);
+    const DX = 0.575, DZ = 0.818, LEN = 1.26;   // 해 반대쪽 방향, 높이 1m 당 그늘 길이 (scene.js SUN_DIR)
+    const SHP = { pine_a: [4.6, 13.4], pine_b: [3.8, 10.6], oak_a: [4.7, 8, 3.6], oak_b: [4, 6.5, 2.9], bush_a: [1.1, 0.6, 0.6] };   // [반지름, 키] 또는 [반지름, 잎 가운데 높이, 잎 반높이]
+    for (const [name, list] of Object.entries(place)) {
+      const [r0, h0, hh] = SHP[name];
+      for (const [tx, tz, s] of list) {
+        const r = r0 * s, L = h0 * s * LEN, a = hh ? Math.hypot(hh * s * LEN, r * 0.75) : 0, end = hh ? L + a : L, R = r + 1;
+        const ex = tx + DX * end, ez = tz + DZ * end;
+        const i0 = Math.max(0, Math.floor((Math.min(tx, ex) - R - b.x0) / PX)), i1 = Math.min(W - 1, Math.ceil((Math.max(tx, ex) + R - b.x0) / PX));
+        const j0 = Math.max(0, Math.floor((b.z1 - Math.max(tz, ez) - R) / PX)), j1 = Math.min(Hh - 1, Math.ceil((b.z1 - Math.min(tz, ez) + R) / PX));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = px(i), z = pz(j), dx = x - tx, dz = z - tz, u = dx * DX + dz * DZ, v = Math.abs(dx * DZ - dz * DX);
+          let e;   // 그늘 가장자리까지 거리 (안쪽 +)
+          if (hh) { const q = Math.hypot((u - L) / a, v / r); e = (1 - q) * r; if (u > 0 && u < L) e = Math.max(e, 0.35 * s - v); }
+          else { const w = u < 0 ? (u > -r ? r * Math.sqrt(1 - (u / r) * (u / r)) : -1) : r * (1 - u / L); e = w - v; }
+          e += (blot(x / 0.9 + 11, z / 0.9) - 0.5) * (name === 'bush_a' ? 0.4 : 1.5);
+          if (e <= 0) continue;
+          const d = Math.min(1, e / 0.8) * (0.85 + 0.3 * (blot(x / 0.7, z / 0.7 + 33) - 0.5)), p = j * W + i;
+          if (d > S[p]) S[p] = d;
+        }
+      }
+    }
+    for (let p = 0; p < S.length; p++) if (S[p]) { const d = S[p], q = p * 4; rgba[q] *= 1 - 0.56 * d; rgba[q + 1] *= 1 - 0.50 * d; rgba[q + 2] *= 1 - 0.36 * d; }
   }
 
   // 그린 경사 점

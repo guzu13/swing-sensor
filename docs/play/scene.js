@@ -30,7 +30,7 @@ function detailTexture() {
 export function createView(canvas, record) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, preserveDrawingBuffer: !!record, powerPreference: 'high-performance' });
   const baseRatio = Math.min(devicePixelRatio || 1, LOW ? 1 : 1.75);
-  let scale = Math.max(0.5, Math.min(1, +localStorage.getItem('golfScale') || 1));
+  let scale = Math.max(0.5, Math.min(1, +localStorage.getItem('golfScale2') || (LOW ? 0.75 : 1)));
   renderer.setPixelRatio(baseRatio * scale);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -115,18 +115,30 @@ export function createView(canvas, record) {
   }
   // 바깥 넓은 땅
   const detail = detailTexture();
-  const farMat = new THREE.MeshStandardMaterial({ color: 0x4f7a30, roughness: 1 });
+  // 가벼운 모드: 반사 계산 없는 재질 (하늘빛 몫은 색을 밝혀서 대신)
+  const matte = (o, lift) => {
+    if (!LOW) return new THREE.MeshStandardMaterial(o);
+    const { roughness, metalness, ...q } = o, m = new THREE.MeshLambertMaterial(q);
+    m.color.multiplyScalar(lift); return m;
+  };
+  const farMat = matte({ color: 0x4f7a30, roughness: 1 }, 0.92);
   addDetail(farMat, 0.9);
+  const clipBox = { value: new THREE.Vector4() };   // 코스 바닥이 덮는 곳 (x0, z0, x1, z1)
+  const outerMat = matte({ color: 0x4f7a30, roughness: 1 }, 0.92);
+  addDetail(outerMat, 0.9, clipBox);
   const far = new THREE.Mesh(new THREE.CircleGeometry(820, 64), farMat);
   far.rotation.x = -Math.PI / 2; far.position.y = -2.5; far.receiveShadow = true; scene.add(far);
 
-  function addDetail(mat, strength) {
+  function addDetail(mat, strength, clip) {
+    mat.customProgramCacheKey = () => 'detail' + strength + (clip ? 'clip' : '');
     mat.onBeforeCompile = (sh) => {
+      if (clip) sh.uniforms.clipBox = clip;
       sh.uniforms.detailMap = { value: detail };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform sampler2D detailMap;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform sampler2D detailMap;' + (clip ? '\nuniform vec4 clipBox;' : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>
+          ${clip ? 'if (vWP.x > clipBox.x && vWP.z > clipBox.y && vWP.x < clipBox.z && vWP.z < clipBox.w) discard;' : ''}
           float d1 = texture2D(detailMap, vWP.xz / 1.7).r;
           float d2 = texture2D(detailMap, vWP.xz / 23.0).g;
           float d3 = texture2D(detailMap, vWP.zx / 7.3).r;
@@ -139,7 +151,7 @@ export function createView(canvas, record) {
   const hole = new THREE.Group(); scene.add(hole);
 
   // 높낮이 있는 땅 격자 (uv 는 코스 그림 범위 기준)
-  function terrainGeo(gr, ub) {
+  function terrainGeo(gr, ub, cut) {   // cut: 이 범위 안에 다 들어가는 칸은 뺀다
     const { x0, x1, z0, z1, nx, nz, hts } = gr;
     const pos = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2);
     let k = 0, q = 0, t = 0;
@@ -149,7 +161,9 @@ export function createView(canvas, record) {
       uv[q++] = ub ? (x - ub.x0) / (ub.x1 - ub.x0) : 0; uv[q++] = ub ? (z - ub.z0) / (ub.z1 - ub.z0) : 0;
     }
     const idx = [];
+    const gx = (i) => x0 + (x1 - x0) * i / nx, gz = (j) => z0 + (z1 - z0) * j / nz;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      if (cut && gx(i) > cut.x0 && gx(i + 1) < cut.x1 && gz(j) > cut.z0 && gz(j + 1) < cut.z1) continue;
       const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
       idx.push(a, c, b, b, c, d);
     }
@@ -174,15 +188,61 @@ export function createView(canvas, record) {
       if (!o.isMesh) return;
       let root = o; while (root.parent && root.parent !== gltf.scene) root = root.parent;
       const name = root.name;
-      const m = o.material;
-      if (m.map && /needle|lea/i.test(m.name + m.map.name)) {
+      let m = o.material;
+      if (LOW) m = matte({ color: m.color, map: m.map, emissive: 0x5a6a4c, emissiveMap: m.map }, 1.4);   // 그늘진 쪽이 까맣지 않게
+      if (m.map && /needle|lea/i.test(o.material.name + m.map.name)) {
         m.alphaTest = 0.42; m.transparent = false; m.side = THREE.DoubleSide;
-        m.roughness = 0.82; m.envMapIntensity = 0.5;
+        if (!LOW) { m.roughness = 0.82; m.envMapIntensity = 0.5; }
       }
       const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
       (treeParts[name] = treeParts[name] || []).push({ geo, mat: m });
     });
   });
+
+  // ── 먼 나무: 미리 찍어 둔 그림 한 장으로 (가벼운 모드) ──
+  const NEAR = 60;            // 이 거리 안은 진짜 나무
+  const cards = {};           // 이름 → { geo, mat }
+  function treeCard(name) {
+    if (cards[name]) return cards[name];
+    const box = new THREE.Box3(), sc2 = new THREE.Scene();
+    for (const pt of treeParts[name]) { pt.geo.computeBoundingBox(); box.union(pt.geo.boundingBox); sc2.add(new THREE.Mesh(pt.geo, pt.mat)); }
+    const r = Math.max(-box.min.x, box.max.x), y0 = Math.min(0, box.min.y), y1 = box.max.y;
+    const l = sun.clone(); l.castShadow = false; l.position.copy(SUN_DIR).multiplyScalar(50); l.target = new THREE.Object3D();
+    sc2.add(l, l.target, new THREE.HemisphereLight(0xcfe6ff, 0x3d5a26, 0.9));
+    const cm = new THREE.OrthographicCamera(-r, r, (y1 - y0) / 2, -(y1 - y0) / 2, 1, 100);
+    cm.position.set(0, (y0 + y1) / 2, -50); cm.lookAt(0, (y0 + y1) / 2, 0);
+    const rt = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const oc = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc2, cm);
+    renderer.setRenderTarget(null); renderer.setClearColor(oc, oa);
+    const geo = new THREE.PlaneGeometry(2 * r, y1 - y0); geo.translate(0, (y0 + y1) / 2, 0);
+    const mat = new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: 0.4 });
+    mat.customProgramCacheKey = () => 'treecard';
+    mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 tc = texture2D(map, vMapUv); diffuseColor.rgb *= tc.rgb / max(tc.a, 0.05); diffuseColor.a = tc.a;'); };
+    return (cards[name] = { geo, mat });
+  }
+  let lod = [];               // 홀마다: { list, parts: [InstancedMesh], card }
+  const lodAt = new THREE.Vector3(1e9, 0, 0);
+  function updateTrees(cp) {
+    if (!lod.length || cp.distanceToSquared(lodAt) < 9) return;
+    lodAt.copy(cp);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
+    for (const g of lod) {
+      let a = 0, c = 0;
+      for (const t of g.list) {
+        P.set(t.x, t.y, t.z); S.set(t.s, t.sy, t.s);
+        if (P.distanceToSquared(cp) < NEAR * NEAR) {
+          q.setFromAxisAngle(up, t.a); m.compose(P, q, S);
+          for (const im of g.parts) { im.setMatrixAt(a, m); im.setColorAt(a, t.col); }
+          a++;
+        } else {
+          q.setFromAxisAngle(up, Math.atan2(cp.x - t.x, cp.z - t.z)); m.compose(P, q, S);
+          g.card.setMatrixAt(c, m); g.card.setColorAt(c++, t.col);
+        }
+      }
+      for (const im of [...g.parts, g.card]) { im.count = im === g.card ? c : a; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    }
+  }
 
   // ── 공 · 그림자 원 ──
   const BALL_R = 0.0214;   // 실제 공 반지름
@@ -219,7 +279,7 @@ export function createView(canvas, record) {
   bladeGeo.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4]);
   bladeGeo.computeVertexNormals();
   const grassU = { time: { value: 0 } };
-  const bladeMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const bladeMat = new THREE.MeshLambertMaterial({ color: 0xb0c0a4, vertexColors: true, side: THREE.DoubleSide });
   bladeMat.onBeforeCompile = (sh) => {
     sh.uniforms.time = grassU.time;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;')
@@ -239,8 +299,8 @@ export function createView(canvas, record) {
     H = h;
     if (!bk || bk.no !== h.no || bk.name !== h.name) bk = bakeHole(h, PX, LOW ? 2.5 : 1.25, LOW);
     BK = bk;
-    for (const o of [...hole.children]) { o.traverse((x) => { if (x.geometry && !x.userData.shared) x.geometry.dispose(); }); }
-    hole.clear(); oldTrails.clear();
+    for (const o of [...hole.children]) { o.traverse((x) => { if (x.geometry && !x.userData.shared) x.geometry.dispose(); if (x.isInstancedMesh) x.dispose(); }); }
+    hole.clear(); lod = []; lodAt.set(1e9, 0, 0); oldTrails.clear();
     const b = bk.b, W = bk.W, Hh = bk.Hh;
 
     // 바닥 그림: 판정 함수로 칠하므로 보이는 것과 판정이 같다 (계산은 bake.js)
@@ -251,13 +311,14 @@ export function createView(canvas, record) {
     const g = c.getContext('2d'); g.filter = 'blur(1.2px)'; g.drawImage(c0, 0, 0); g.filter = 'none';
     mapCanvas = c;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    const gMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
+    const gMat = matte({ map: tex, roughness: 0.96, metalness: 0 }, 1.18);
     addDetail(gMat, 1);
+    clipBox.value.set(b.x0 + 0.4, b.z0 + 0.4, b.x1 - 0.4, b.z1 - 0.4);
     const ground = new THREE.Mesh(terrainGeo(bk.grid, b), gMat);
     ground.receiveShadow = true;
     hole.add(ground);
     // 코스 바깥 땅 (거칠게, 살짝 아래로 → 코스 바닥과 겹쳐도 안 보임)
-    const outer = new THREE.Mesh(terrainGeo(bk.outer, null), farMat);
+    const outer = new THREE.Mesh(terrainGeo(bk.outer, null, b), outerMat);
     outer.receiveShadow = true; hole.add(outer);
 
     // 물: 하늘을 비추는 수면
@@ -268,8 +329,15 @@ export function createView(canvas, record) {
       let w;
       if (Array.isArray(wa)) { w = new THREE.Mesh(new THREE.CircleGeometry(wa[2] + 2.5, 64), wm); w.position.set(wa[0], -0.45, wa[1]); }
       else {   // 실제 코스 물: 모양 그대로
-        const sh = new THREE.Shape(wa.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-        w = new THREE.Mesh(new THREE.ShapeGeometry(sh), wm); w.position.y = waterLevel(h, wa);
+        // 1m 넓히고 수면을 낮춰, 물가가 판정 경계에서 땅과 자연스럽게 만나게
+        const P = wa.pts, N = P.length;
+        let ar = 0; for (let i = 0; i < N; i++) { const p = P[i], q = P[(i + 1) % N]; ar += p[0] * q[1] - q[0] * p[1]; }
+        const sg = ar > 0 ? 1 : -1;
+        const sh = new THREE.Shape(P.map(([x, z], i) => {
+          const p = P[(i + N - 1) % N], q = P[(i + 1) % N], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+          return new THREE.Vector2(x + dz / l * sg, -(z - dx / l * sg));
+        }));
+        w = new THREE.Mesh(new THREE.ShapeGeometry(sh), wm); w.position.y = waterLevel(h, wa) - 0.29;
       }
       w.rotation.x = -Math.PI / 2; hole.add(w);
     }
@@ -280,6 +348,14 @@ export function createView(canvas, record) {
     for (const [name, list] of Object.entries(place)) {
       const parts = treeParts[name];
       if (!parts || !list.length) continue;
+      if (LOW && name !== 'bush_a') {   // 가까이는 진짜, 멀리는 그림 (updateTrees 가 나눔)
+        const c = treeCard(name), mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, list.length); im.userData.shared = true; im.frustumCulled = false; hole.add(im); return im; };
+        lod.push({
+          parts: parts.map((pt) => mk(pt.geo, pt.mat)), card: mk(c.geo, c.mat),
+          list: list.map(([x, z, s, a, y]) => { const v = 0.82 + ((x * 7.13 + z * 3.7) % 1 + 1) % 1 * 0.3; return { x, y, z, s, a, sy: s * (0.9 + (a % 1) * 0.25), col: new THREE.Color(v, v * (0.97 + (a % 0.1)), v * 0.92) }; }),
+        });
+        continue;
+      }
       for (const pt of parts) {
         const im = new THREE.InstancedMesh(pt.geo, pt.mat, list.length);
         im.userData.shared = true;
@@ -590,7 +666,7 @@ export function createView(canvas, record) {
   const focus = new THREE.Vector3();
   function setFocus(p) { focus.set(p[0], 0, p[2]); }
   // 화면이 느리면 그리는 해상도를 낮춘다 (0.5~1배)
-  function setScale(k) { k = Math.max(0.5, Math.min(1, k)); if (Math.abs(k - scale) < 0.01) return; scale = k; localStorage.setItem('golfScale', k.toFixed(2)); renderer.setPixelRatio(baseRatio * k); const c = renderer.domElement; renderer.setSize(c.clientWidth, c.clientHeight, false); }
+  function setScale(k) { k = Math.max(0.5, Math.min(1, k)); if (Math.abs(k - scale) < 0.01) return; scale = k; localStorage.setItem('golfScale2', k.toFixed(2)); renderer.setPixelRatio(baseRatio * k); const c = renderer.domElement; renderer.setSize(c.clientWidth, c.clientHeight, false); }
   function resize(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   function render(time) {
     skyU.time.value = time; grassU.time.value = time;
@@ -618,6 +694,7 @@ export function createView(canvas, record) {
       g.attributes.position.needsUpdate = true;
     }
     animSlope(time);
+    updateTrees(camera.position);
     renderer.render(scene, camera);
     // 작은 화면: 채를 정면에서 본 모습
     if (pipRect && pipInfo && ghosts[0] && ghosts[0].visible) {

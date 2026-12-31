@@ -955,20 +955,27 @@ if (!DEMO && !TEST && !params.has('nocheck')) {
 } else startHole(firstHole);
 window.__ready = true;
 window.__g = { G, det, view, cam };
+if (TEST) window.__advance = (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt / n); };
 if (RECORD || DEMO) $('menuBtn').classList.add('hide');
 if (RECORD) {
   window.__advance = (dt, n = 1) => { for (let i = 0; i < n; i++) step(dt / n); };
 } else {
   let last = performance.now();
   // 처음 몇 초 동안 화면 속도를 재서, 느리면 가벼운 모드로 다시 연다
-  let fpsN = 0, fpsT = 0, scN = 0, scT = 0;
+  let fpsN = 0, fpsT = 0, scN = 0, scT = 0, scCap = 1, scCapT = 0;
   const lowNow = params.has('low') || localStorage.getItem('golfQuality') === 'low';
   const loop = (t) => {
     const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t;
     const t1 = performance.now(); step(dt); W.step = Math.max(W.step, performance.now() - t1); W.fr++; W.fgap = Math.max(W.fgap, raw * 1000);
     // 2초마다 화면 속도를 보고 해상도를 조절 (느리면 낮추고, 넉넉하면 올림)
-    scN++; scT += raw;
-    if (scT >= 2) { const fps = scN / scT; if (fps < 26) view.setScale(view.scale * 0.85); else if (fps > 50) view.setScale(view.scale * 1.08); scN = 0; scT = 0; }
+    if (raw > 0.4) { scN = 0; scT = 0; } else { scN++; scT += raw; }   // 창이 가려졌거나 홀을 여는 중이면 다시 재기
+    // 올렸다가 느려지면 그 배율은 1분 동안 다시 안 올림 (왔다 갔다 방지)
+    if (scT >= 2) {
+      const fps = scN / scT;
+      if (fps < 30) { scCap = view.scale * 0.95; scCapT = now + 60; view.setScale(view.scale * 0.88); }
+      else if (fps > 44) { const k = view.scale * 1.08; if (now > scCapT || k < scCap) view.setScale(k); }
+      scN = 0; scT = 0;
+    }
     if (!lowNow && now > 1.5 && fpsT < 5) {
       fpsN++; fpsT += raw;
       if (fpsT >= 5 && fpsN / fpsT < 28) { localStorage.setItem('golfQuality', 'low'); location.reload(); return; }
