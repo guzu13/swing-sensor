@@ -1,8 +1,8 @@
 // 3D 화면: 구름 하늘, 코스 바닥(판정과 같은 그림 + 잔디 결), Blender 나무, 잔디 잎, 깃발, 공, 궤적
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { surfAt, bounds, lineInfo, rng, heightAt, waterLevel } from './course.js?v=12302300';
-import { valueNoise, gridAt, bakeHole, SURFS } from './bake.js?v=12302300';
+import { surfAt, bounds, lineInfo, rng, heightAt, waterLevel } from './course.js?v=12311700';
+import { valueNoise, gridAt, bakeHole, SURFS } from './bake.js?v=12311700';
 
 const PX = 0.3;   // 바닥 그림 1px = 0.3m
 if (new URLSearchParams(location.search).has('high')) localStorage.removeItem('golfQuality');   // ?high 로 고화질 되돌리기
@@ -260,6 +260,8 @@ export function createView(canvas, record) {
   const idx = []; for (let i = 0; i < MAXP - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   tGeo.setIndex(idx); tGeo.setDrawRange(0, 0);
   const trailMat = new THREE.MeshBasicMaterial({ color: 0xffe94d, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
+  trailMat.customProgramCacheKey = () => 'trail';   // 카메라 코앞의 띠는 흐려서 화면을 가리지 않게
+  trailMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.a *= smoothstep(4.0, 10.0, 1.0 / gl_FragCoord.w);'); };
   const trail = new THREE.Mesh(tGeo, trailMat); trail.frustumCulled = false; scene.add(trail);
   const oldTrails = new THREE.Group(); scene.add(oldTrails);
 
@@ -472,9 +474,11 @@ export function createView(canvas, record) {
     }
     trailN = 0; tGeo.setDrawRange(0, 0);
   }
+  let boost = 1;      // 연출 시점: 공을 더 크게, 궤적은 가늘게
+  function setBoost(k) { boost = k; }
   function addTrail(p) {
     if (trailN >= MAXP) return;
-    const w = 0.07 + Math.min(0.25, p[1] * 0.004);
+    const w = (0.07 + Math.min(0.25, p[1] * 0.004)) / (boost > 1 ? 2.4 : 1);
     trailArr.set([p[0], p[1] + 0.1 - w, p[2], p[0], p[1] + 0.1 + w, p[2]], trailN * 6);
     trailN++;
     tGeo.setDrawRange(0, Math.max(0, (trailN - 1) * 6));
@@ -662,6 +666,40 @@ export function createView(canvas, record) {
     slopeDots.instanceMatrix.needsUpdate = true;
   }
 
+  // ── 홀 효과: 들어갈 듯할 때 숨 쉬는 고리, 들어가면 빛 알갱이 ──
+  const fxMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+  const glow = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), fxMat(0xffd76a, 0)); m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 3; scene.add(m); return m; });
+  const SPK = 90, spkV = new Float32Array(SPK * 3), spkG = new THREE.BufferGeometry();
+  spkG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPK * 3), 3));
+  const spk = new THREE.Points(spkG, new THREE.PointsMaterial({ color: 0xffdc7a, size: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+  spk.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_particle_fragment>', 'diffuseColor.a *= smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5));'); };
+  spk.visible = false; spk.frustumCulled = false; scene.add(spk);
+  let glowOn = false, burstT = -1, fxT = 0;
+  function cupGlow(on) { glowOn = on; }
+  function cupBurst() {
+    burstT = 0; glowOn = false;
+    for (let i = 0; i < SPK; i++) { const a = Math.random() * 6.283, r = 0.15 + Math.random() * 0.75; spkV[i * 3] = Math.cos(a) * r; spkV[i * 3 + 1] = 1.2 + Math.random() * 1.9; spkV[i * 3 + 2] = Math.sin(a) * r; }
+  }
+  function cupFx(time) {
+    const dt = Math.max(0, Math.min(0.1, time - fxT)); fxT = time;
+    if (!H || (!glowOn && burstT < 0)) { glow[0].visible = glow[1].visible = spk.visible = false; return; }
+    const [px, pz] = H.pin, y = hy(px, pz);
+    if (burstT >= 0) burstT += dt;
+    glow.forEach((m, i) => {
+      const u = burstT >= 0 ? Math.min(1, burstT / (0.7 + i * 0.35)) : (time * 1.1 + i * 0.5) % 1;
+      const s = burstT >= 0 ? 0.08 + u * (0.9 + i * 0.5) : 0.42 - 0.32 * u;   // 들어갈 듯: 홀로 모여듦 / 들어감: 퍼져 나감
+      m.position.set(px, y + 0.03, pz); m.scale.setScalar(s); m.visible = u < 1;
+      m.material.opacity = burstT >= 0 ? 0.9 * (1 - u) : 0.75 * Math.sin(Math.PI * u);
+    });
+    spk.visible = burstT >= 0 && burstT < 1.5;
+    if (spk.visible) {
+      const a = spkG.attributes.position.array, t = burstT;
+      for (let i = 0; i < SPK; i++) { a[i * 3] = px + spkV[i * 3] * t; a[i * 3 + 1] = Math.max(y + 0.01, y + spkV[i * 3 + 1] * t - 2.4 * t * t); a[i * 3 + 2] = pz + spkV[i * 3 + 2] * t; }
+      spkG.attributes.position.needsUpdate = true; spk.material.opacity = Math.min(1, (1.5 - t) * 1.6);
+    }
+    if (burstT > 1.6) burstT = -1;
+  }
+
   // 그림자 범위를 보는 곳에 맞춘다
   const focus = new THREE.Vector3();
   function setFocus(p) { focus.set(p[0], 0, p[2]); }
@@ -674,7 +712,8 @@ export function createView(canvas, record) {
     const bd = camera.position.distanceTo(ball.position);
     // 25m 안은 실제 크기 (홀보다 작게), 멀어지면 보이도록 키움
     const nearPin = H && Math.hypot(ball.position.x - H.pin[0], ball.position.z - H.pin[1]) < 5;
-    const bs = Math.max(nearPin ? 1 : 1.8, bd > 25 ? Math.min(14, 1 + (bd - 25) / 8) : 1);
+    let bs = Math.max(nearPin ? 1 : 1.8, bd > 25 ? Math.min(14, 1 + (bd - 25) / 8) : 1);
+    if (boost > 1) bs = Math.max(bs, Math.min(8, bd * 0.32));
     ball.scale.setScalar(bs); shadow.scale.setScalar(bs);
     ball.position.y = ballY + BALL_R * bs;
     sun.target.position.copy(focus);
@@ -695,6 +734,7 @@ export function createView(canvas, record) {
     }
     animSlope(time);
     updateTrees(camera.position);
+    cupFx(time);
     renderer.render(scene, camera);
     // 작은 화면: 채를 정면에서 본 모습
     if (pipRect && pipInfo && ghosts[0] && ghosts[0].visible) {
@@ -712,5 +752,5 @@ export function createView(canvas, record) {
       renderer.setViewport(0, 0, renderer.domElement.clientWidth, H);
     }
   }
-  return { bakeOpts: { PX, step: LOW ? 2.5 : 1.25, LOW }, scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, setScale, get scale() { return scale; }, get mapCanvas() { return mapCanvas; } };
+  return { bakeOpts: { PX, step: LOW ? 2.5 : 1.25, LOW }, scene, camera, ready: Promise.all([ready, clubReady]), setClub, setPip, get pipOn() { return !!(pipRect && ghosts[0] && ghosts[0].visible); }, setPuttGuide, setBoost, cupGlow, cupBurst, buildSlope, showSlope, groundY: (x, z) => hy(x, z), buildHole, placeGrass, setFocus, setBall, addTrail, clearTrail, setAim, resize, render, setScale, get scale() { return scale; }, get mapCanvas() { return mapCanvas; } };
 }

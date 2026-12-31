@@ -53,8 +53,18 @@ export function createSfx({ clock, record }) {
     s.connect(g).connect(ctx.destination);
     s.start(ctx.currentTime + delay);
   }
+  // 두근두근 (들어갈 듯한 퍼팅): 파일 없이 만들어 냄
+  function heart() {
+    if (record || muted || !ctx || ctx.state !== 'running') return;
+    for (const [d, f] of [[0, 62], [0.17, 50], [0.75, 66], [0.92, 52]]) {
+      const t = ctx.currentTime + d, o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.22);
+    }
+  }
   return {
-    play, unlock, log, warm: load,
+    play, heart, unlock, log, warm: load,
     get muted() { return muted; },
     get locked() { return !record && (!ctx || ctx.state !== 'running'); },
     setMuted(m) { muted = m; localStorage.setItem('golfMute', m ? '1' : '0'); if (!m) unlock(); changed(); },

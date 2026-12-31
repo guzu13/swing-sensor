@@ -1,12 +1,12 @@
 // 플레이 화면: 홀 진행 · 센서 스윙 → 샷 · 조준 · 연습 스윙 · 멀리건 · 퍼팅 가이드 · 반투명 채 · 카메라 · 화면 표시
 import * as THREE from 'three';
-import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12302300';
-import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12302300';
-import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12302300';
-import { createView } from './scene.js?v=12302300';
-import { createSfx } from './sfx.js?v=12302300';
-import { createPose, fakeBody } from './pose.js?v=12302300';
-import { createCheck } from './check.js?v=12302300';
+import { HOLES, COURSES, COURSE_ID, surfAt as surfOf, holeLength, lineInfo, linePoint, lineLength, bounds, rng, heightAt, ground } from './course.js?v=12311700';
+import { CLUBS, clubById, autoClub, launch, simulate, simulatePutt, LIE_FACTOR, SURF } from './physics.js?v=12311700';
+import { SwingDetector, swingToShot, fakeSwing, fakeAim } from './swing.js?v=12311700';
+import { createView } from './scene.js?v=12311700';
+import { createSfx } from './sfx.js?v=12311700';
+import { createPose, fakeBody } from './pose.js?v=12311700';
+import { createCheck } from './check.js?v=12311700';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
@@ -258,7 +258,7 @@ let baker = null, bakeId = 0;
 const bakeWait = {};
 if (!RECORD) {
   try {
-    baker = new Worker(new URL('./bake-worker.js?v=12302300', import.meta.url), { type: 'module' });
+    baker = new Worker(new URL('./bake-worker.js?v=12311700', import.meta.url), { type: 'module' });
     baker.onmessage = (e) => { const w = bakeWait[e.data.id]; delete bakeWait[e.data.id]; if (w) (e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.r)); };
     baker.onerror = () => { baker = null; };
   } catch (_) { baker = null; }
@@ -347,7 +347,7 @@ function toAddress() {
   $('shotBox').classList.add('off');
   G.rec = recommend();
   setClub(G.rec, true);
-  view.placeGrass(G.ball); view.setFocus(G.ball);
+  view.setBoost(1); view.placeGrass(G.ball); view.setFocus(G.ball);
   camAddress(true);
   addressStatus();
   for (const el of ['aimL', 'aimR']) $(el).classList.remove('hide');
@@ -400,7 +400,7 @@ function puttBar(d, actual) {
 function shoot(sh) {
   if (G.mode !== 'address') return;
   G.snap = { ball: [...G.ball], strokes: G.strokes, lie: G.lie, shots: G.shots.length, aim: G.aim, club: G.club };
-  G.mode = 'flight'; G.ft = 0; G.cur = null;
+  G.mode = 'flight'; G.ft = 0; G.cur = null; G.cine = null; G.puttDir = null; G.clean = false;
   G.strokes++; G.prev = [...G.ball]; G.prevLie = G.lie;
   for (const el of ['aimL', 'aimR', 'mull', 'aimMeter']) $(el).classList.add('hide');
   view.setAim(null, null, false);
@@ -413,6 +413,7 @@ function shoot(sh) {
     G.res = simulatePutt(G.ball, head, dir, pin3(), G.gr);
     const flat = Math.max(0, (head * 1.5) ** 2 / (2 * SURF.green.roll) - 0.3);
     G.shotInfo = { putt: true, head, dist: distTo(G.ball, G.res.end), flat, want: remain() };
+    G.close = closeCall(G.res, remain());
     puttBar(remain(), flat);
     setStatus('', '퍼팅');
     $('pipT').textContent = `${head.toFixed(2)} m/s · ${faceText(sh.dirDeg * 0.12)}`;
@@ -423,7 +424,10 @@ function shoot(sh) {
     G.shotInfo = { head, ball: l.ballSpeed, launch: l.launchDeg, spin: Math.round(l.spin), carry: G.res.carry, total: G.res.total, face: sh.curveDeg };
     learnCarry(G.club, G.res.carry / (LIE_FACTOR[G.lie] || 1), head);
     wpush({ e: 'shot', club: G.club, head: +head.toFixed(1), dir: +sh.dirDeg.toFixed(1), curve: +sh.curveDeg.toFixed(1), carry: Math.round(G.res.carry), aim: Math.round((defaultAim() - G.aim) / D2R) });
-    setStatus('', '나이스 스윙');
+    G.close = null;
+    G.cine = greatShot(G.res) ? cinePlan(G.res) : null;
+    view.setBoost(G.cine ? 2 : 1);
+    setStatus('', G.cine ? '굿 샷!' : '나이스 스윙');
     $('pipT').textContent = `${head.toFixed(1)} m/s · ${faceText(sh.curveDeg)}`;
   }
   G.shots.push({ from: [...G.ball], path: G.res.path.filter((_, i) => i % 6 === 0).map((p) => p.p) });
@@ -432,6 +436,32 @@ function shoot(sh) {
     const res = G.res, land = res.path.find((q) => q.t > 0.4 && q.p[1] <= gy(q.p[0], q.p[2]) + 0.12);
     after(land ? land.t : 2, () => { if (G.res === res) shotCrowd(res); });
   }
+}
+// 들어갈 듯한 퍼팅: 홀 45cm 안을 지나면 { t: 효과 시작, t1: 가장 가까운 때 }
+function closeCall(r, want) {
+  if (want < 1.5) return null;
+  const pin = pin3(); let m = 1e9, k = 0;
+  r.path.forEach((q, i) => { const d = distTo(q.p, pin); if (d < m) { m = d; k = i; } });
+  if (!r.holed && m > 0.45) return null;
+  let j = k; while (j > 0 && distTo(r.path[j].p, pin) < 1) j--;
+  return { t: r.path[j].t, t1: r.path[k].t };
+}
+// 잘 맞은 샷: 그린에 올렸거나, 페어웨이로 제 거리만큼
+function greatShot(r) {
+  if (r.carry < 50) return false;
+  return r.holed || r.rest === 'green' || (r.rest === 'fairway' && r.carry >= myCarry(G.club) * (LIE_FACTOR[G.lie] || 1) * 0.85);
+}
+// 떨어지는 곳 앞에 세울 카메라 자리 (나무·물을 피해 좌우 중 하나, 없으면 null)
+function cinePlan(r) {
+  const land = r.path.find((q) => q.t > 0.4 && q.p[1] <= gy(q.p[0], q.p[2]) + 0.12);
+  if (!land || land.t < 2.6) return null;
+  const e = r.end, dx = e[0] - G.ball[0], dz = e[2] - G.ball[2], l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+  let at = null;
+  for (const [f, s] of [[8, 4.5], [8, -4.5], [4, 7], [4, -7]]) {
+    const x = e[0] + fx * f + fz * s, z = e[2] + fz * f - fx * s, sf = surf(x, z);
+    if (sf !== 'ob' && sf !== 'water') { at = [x, gy(x, z) + 1.9, z]; break; }
+  }
+  return { land: land.t, at, side: G.strokes % 2 ? 1 : -1, cut: false };
 }
 // 샷 결과 → 갤러리 소리
 function shotCrowd(r) {
@@ -443,6 +473,12 @@ function shotCrowd(r) {
 }
 
 function flightStep(dt) {
+  const path0 = G.res.path, cl = G.close;
+  if (cl && G.ft >= cl.t && G.ft < cl.t1 + 0.15) {   // 들어갈 듯: 숨죽이는 느린 화면 (이미 느린 공은 그대로)
+    if (!cl.on) { cl.on = true; $('hush').classList.add('show'); view.cupGlow(true); sfx.heart(); }
+    const i = G.flightI || 0, a = path0[Math.max(0, i - 12)], b = path0[i], v = b.t > a.t ? distTo(a.p, b.p) / (b.t - a.t) : 1;
+    dt *= Math.max(0.4, Math.min(1, 1 - (v - 0.25) * 0.8));
+  } else if (cl && cl.on) hushOff();
   G.ft += dt;
   const path = G.res.path;
   let i = G.flightI || 0;
@@ -454,14 +490,16 @@ function flightStep(dt) {
   if (i >= path.length - 1) { G.flightI = 0; landed(); }
 }
 
+function hushOff() { if (G.close) G.close.on = false; $('hush').classList.remove('show'); view.cupGlow(false); }
 function landed() {
-  const r = G.res;
+  const r = G.res, close = G.close;
+  if (close) { hushOff(); G.close = null; }
   G.mode = 'result';
   const dx = r.end[0] - G.prev[0], dz = r.end[2] - G.prev[2];
   G.shotInfo.side = dx * Math.cos(G.aim) - dz * Math.sin(G.aim);
   showShot();
   let next = 2.8;
-  if (r.holed) { G.ball = pin3(); G.snap = null; return holeOut(false); }
+  if (r.holed) { view.cupBurst(); G.ball = pin3(); G.snap = null; return holeOut(false); }
   if (r.rest === 'water') {
     G.strokes++;
     banner('해저드', '1벌타 · 들어간 곳 근처에서', { color: 'blue', pre: 'PENALTY' });
@@ -489,7 +527,8 @@ function landed() {
     }
     const tot = Math.round(r.total);
     if (G.shotInfo.putt && remain() < 1.5 && G.shotInfo.want > 1.5) sfx.play('crowd', { type: 'aww' });
-    if (G.shotInfo.putt) banner('', `남은 거리 ${remain().toFixed(1)}m`);
+    if (G.shotInfo.putt && close) banner('아깝다!', `남은 거리 ${remain().toFixed(1)}m`, { color: 'gold', pre: 'SO CLOSE' });
+    else if (G.shotInfo.putt) banner('', `남은 거리 ${remain().toFixed(1)}m`);
     else if (G.lie === 'green') banner('온 그린', `홀까지 ${remain().toFixed(1)}m`, { color: 'green', pre: 'ON THE GREEN' });
     else if (G.prevLie === 'tee' && G.lie === 'fairway') banner('나이스 샷', `${tot}m · 페어웨이`, { color: 'green', pre: 'FAIRWAY' });
     else if (G.lie === 'bunker') banner('벙커', `${tot}m`, { color: 'sand', pre: 'BUNKER' });
@@ -568,7 +607,9 @@ function camUpdate(dt) {
   } else if (G.mode === 'flight' && G.cur) {
     const p = G.cur;
     if (G.shotInfo.putt) {
-      camLook.set(p[0], p[1], p[2]);
+      camPutt(p);
+    } else if (G.cine && camCine(p)) {
+      // 잘 맞은 샷 시점
     } else if (G.ft > 0.35) {
       const fx = p[0] - G.prev[0], fz = p[2] - G.prev[2], fl = Math.hypot(fx, fz);
       if (fl > 3) {
@@ -581,10 +622,50 @@ function camUpdate(dt) {
     const p = G.cur || G.ball;
     camLook.set(p[0], p[1], p[2]);
   }
-  const k = 1 - Math.exp(-(G.mode === 'flight' ? 4.5 : 2.5) * dt);
+  const k = 1 - Math.exp(-(G.mode === 'flight' ? (G.cine && !G.shotInfo.putt ? 9 : 4.5) : 2.5) * dt);
   cam.position.lerp(camPos, k);
   curLook.lerp(camLook, k);
   cam.lookAt(curLook);
+}
+
+// 퍼팅: 공 바로 뒤를 따라가다가, 홀 가까이에서는 옆으로 비켜 공과 홀을 같이 보여 줌
+function camPutt(p) {
+  if (G.ft < 0.3 || G.shotInfo.want < 1) { camLook.set(p[0], p[1], p[2]); return; }
+  if (!G.clean) { G.clean = true; view.setPuttGuide(null, 0, 0, false); view.showSlope(false); }   // 구르는 동안은 안내 표시 숨김
+  const pin = pin3(), d = distTo(p, pin);
+  if (G.ft < 0.35 || !G.puttDir) G.puttDir = [Math.sin(G.aim), Math.cos(G.aim), 0];
+  const D = G.puttDir;
+  if (d > 1.6 && !D[2]) { const k = 0.06; D[0] += ((pin[0] - p[0]) / d - D[0]) * k; D[1] += ((pin[2] - p[2]) / d - D[1]) * k; }
+  else D[2] = 1;                                   // 홀 근처: 방향 고정
+  const a = D[2] ? 0.6 : 0, c = Math.cos(a), s = Math.sin(a), l = Math.hypot(D[0], D[1]) || 1;
+  const fx = (D[0] * c + D[1] * s) / l, fz = (D[1] * c - D[0] * s) / l;
+  const back = D[2] ? 1.7 : 2.1, up = D[2] ? 0.85 : 1.0;
+  camPos.set(p[0] - fx * back, gy(p[0] - fx * back, p[2] - fz * back) + up, p[2] - fz * back);
+  const w = D[2] ? (d < 1.6 ? 0.4 : 0) : Math.min(0.25, 1.2 / d);     // 홀 쪽을 조금 더 보기
+  camLook.set(p[0] + (pin[0] - p[0]) * w, p[1] + 0.05, p[2] + (pin[2] - p[2]) * w);
+}
+// 잘 맞은 샷: 낮은 자리에서 뜨는 공 올려다보기 → 옆으로 돌며 따라가기 → 떨어지는 곳에서 맞이하기
+function camCine(p) {
+  const c = G.cine, fx0 = p[0] - G.prev[0], fz0 = p[2] - G.prev[2], fl = Math.hypot(fx0, fz0);
+  if (fl < 3) return false;
+  const fx = fx0 / fl, fz = fz0 / fl;
+  if (c.at && G.ft > c.land - 1.2) {
+    camPos.set(...c.at); camLook.set(p[0], p[1], p[2]);
+    if (!c.cut) { c.cut = true; cam.position.copy(camPos); curLook.copy(camLook); }
+    return true;
+  }
+  if (G.ft < 0.95) {
+    const b = G.prev;
+    camPos.set(b[0] - fx * 3.2 + fz * 1.3 * c.side, b[1] + 0.55, b[2] - fz * 3.2 - fx * 1.3 * c.side);
+    camLook.set(p[0], p[1] + 1, p[2]);
+    return true;
+  }
+  const u = Math.min(1, (G.ft - 0.95) / Math.max(1, c.land - 2.4)), a = (0.15 + 0.95 * u * u * (3 - 2 * u)) * c.side, r = 13;
+  const bx = fx * Math.cos(a) - fz * Math.sin(a), bz = fz * Math.cos(a) + fx * Math.sin(a), g0 = gy(p[0], p[2]);
+  camPos.set(p[0] - bx * r, Math.max(g0 + 3, p[1] + 2.5 - 1.5 * u), p[2] - bz * r);
+  camLook.set(p[0] + fx * 5, p[1] - 1.5, p[2] + fz * 5);
+  if (!c.chase) { c.chase = true; cam.position.copy(camPos); curLook.copy(camLook); }
+  return true;
 }
 
 // ── 반투명 채: 어드레스·스윙 동작을 따라 움직임 ──
@@ -791,7 +872,7 @@ function menuSensor(evs) {                                // 메뉴가 떠 있�
   }
 }
 function endRound() {
-  timers = []; G.mode = 'over';
+  timers = []; G.mode = 'over'; hushOff();
   hideBanner(); $('toast').classList.remove('show');
   for (const id of ['aimL', 'aimR', 'mull', 'aimMeter', 'puttBar', 'status', 'menuBtn']) $(id).classList.add('hide');
   $('poseCard').classList.remove('show'); $('shotBox').classList.add('off');

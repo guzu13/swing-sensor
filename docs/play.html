@@ -232,10 +232,13 @@
   #poseCard .focus em { display: block; font-style: normal; font-weight: 800; color: var(--gold); margin-bottom: 2px; }
   #poseCard .focus.good { background: rgba(47,210,122,.12); border-color: rgba(47,210,122,.4); } #poseCard .focus.good em { color: var(--green); }
   #card .half + .half { border-top: 2px solid var(--line); }
+  #hush { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at 50% 52%, transparent 28%, rgba(0,0,0,.62) 85%); }
+  #hush.show { opacity: 1; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="hush"></div>
 
 <div class="hud panel" id="holeBox">
   <div class="no"><small>HOLE</small><b id="hNo">1</b></div>
@@ -321,8 +324,8 @@
 <div id="check"></div>
 
 <script src="lib/peerjs.min.js"></script>
-<script src="link.js?v=12302300"></script>
+<script src="link.js?v=12311700"></script>
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script>
-<script type="module" src="play/main.js?v=12302300"></script>
+<script type="module" src="play/main.js?v=12311700"></script>
 </body>
 </html>
